@@ -39,7 +39,7 @@ class RunBuilderWebServer({
     _server = null;
   }
 
-  Future<void> start({int preferredPort = 8080}) async {
+  Future<void> start({int preferredPort = 0}) async {
     js.Jaspr.initializeApp();
 
     final wsHandler = webSocketHandler((WebSocketChannel socket, String? _) {
@@ -63,7 +63,7 @@ class RunBuilderWebServer({
       if (path == 'ws') {
         return wsHandler(request);
       }
-      if (path == 'main.dart.js') {
+      if (path == 'main.client.dart.js' || path == 'main.dart.js') {
         return Response.ok(
           mainDartJs,
           headers: {'content-type': 'application/javascript; charset=utf-8'},
@@ -86,7 +86,7 @@ class RunBuilderWebServer({
             ),
             head: [
               j.link(href: '/styles.css', rel: 'stylesheet'),
-              j.script(defer: true, src: '/main.dart.js'),
+              j.script(defer: true, src: '/main.client.dart.js'),
             ],
             title: 'run_builder',
           ),

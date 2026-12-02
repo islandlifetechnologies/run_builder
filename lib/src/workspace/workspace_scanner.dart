@@ -9,19 +9,19 @@ class const WorkspaceException(final String message) implements Exception {
 }
 
 class const WorkspacePackage({
-    required final String name,
-    required final String path,
-    required final String relativePath,
-    required final bool usesBuildRunner,
-  }) {}
+  required final String name,
+  required final String path,
+  required final String relativePath,
+  required final bool usesBuildRunner,
+}) {}
 
 class const WorkspaceInfo({
-    required final List<WorkspacePackage> packages,
-    required final String rootPath,
-  }) {}
+  required final List<WorkspacePackage> packages,
+  required final String rootPath,
+}) {}
 
-class WorkspaceScanner() {
-  static WorkspaceInfo scan(String inputPath) {
+class const WorkspaceScanner() {
+  WorkspaceInfo scan(String inputPath) {
     final rootPath = p.normalize(p.absolute(inputPath));
     final rootDir = fs.directory(rootPath);
     if (!rootDir.existsSync()) {
@@ -30,9 +30,7 @@ class WorkspaceScanner() {
 
     final pubspecFile = fs.file(p.join(rootPath, 'pubspec.yaml'));
     if (!pubspecFile.existsSync()) {
-      throw WorkspaceException(
-        'No pubspec.yaml found in "$rootPath".',
-      );
+      throw WorkspaceException('No pubspec.yaml found in "$rootPath".');
     }
 
     final dynamic rootYaml;
@@ -77,7 +75,7 @@ class WorkspaceScanner() {
     return WorkspaceInfo(packages: packages, rootPath: rootPath);
   }
 
-  static List<String> _expandWorkspaceEntry(String rootPath, String entry) {
+  List<String> _expandWorkspaceEntry(String rootPath, String entry) {
     final normalizedEntry = p.normalize(entry);
     if (!normalizedEntry.contains('*')) {
       final candidate = p.normalize(p.join(rootPath, normalizedEntry));
@@ -105,7 +103,7 @@ class WorkspaceScanner() {
     return results;
   }
 
-  static WorkspacePackage? _loadPackage(String rootPath, String pkgDirPath) {
+  WorkspacePackage? _loadPackage(String rootPath, String pkgDirPath) {
     final pubspecFile = fs.file(p.join(pkgDirPath, 'pubspec.yaml'));
     if (!pubspecFile.existsSync()) return null;
 

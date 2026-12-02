@@ -10,12 +10,13 @@ import 'package:run_builder/src/workspace/workspace_scanner.dart';
 
 Future<void> main(List<String> arguments) async {
   final CliOptions options;
+  final parser = CliArgsParser();
   try {
-    options = CliArgsParser.parse(arguments);
+    options = parser.parse(arguments);
   } on FormatException catch (e) {
     stderr.writeln('Error: ${e.message}');
     stderr.writeln();
-    stderr.writeln(CliArgsParser.usage);
+    stderr.writeln(parser.usage);
     exitCode = 64;
     return;
   }
@@ -25,7 +26,7 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln();
     stdout.writeln('Usage: run_builder [options]');
     stdout.writeln();
-    stdout.writeln(CliArgsParser.usage);
+    stdout.writeln(parser.usage);
     exitCode = 0;
     return;
   }
@@ -38,7 +39,7 @@ Future<void> main(List<String> arguments) async {
 
   final WorkspaceInfo workspace;
   try {
-    workspace = WorkspaceScanner.scan(options.path);
+    workspace = WorkspaceScanner().scan(options.path);
   } on WorkspaceException catch (e) {
     stderr.writeln('Error: ${e.message}');
     exitCode = 1;
@@ -46,7 +47,7 @@ Future<void> main(List<String> arguments) async {
   }
 
   final theme = ConsoleTheme.resolve(options.theme);
-  final console = ConsoleController(theme: theme);
+  final console = ConsoleController(maxWidth: options.maxWidth, theme: theme);
 
   List<WorkspacePackage> selectedPackages;
   if (options.packages.isNotEmpty) {

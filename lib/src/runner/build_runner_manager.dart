@@ -7,8 +7,8 @@ import 'package:clock/clock.dart';
 import '../workspace/workspace_scanner.dart';
 import 'build_runner_state.dart';
 
-class BuildRunnerOutputParser() {
-  static RunnerStatus? parseLine(String line) {
+class const BuildRunnerOutputParser() {
+  RunnerStatus? parseLine(String line) {
     final trimmed = line.trim();
     if (trimmed.isEmpty) return null;
 
@@ -71,8 +71,12 @@ class _ManagedPackageRunner(final WorkspacePackage package) {
   }
 }
 
-class BuildRunnerManager({Clock? clock, required List<WorkspacePackage> packages}) {
-  this : _clock = clock ?? const Clock(),
+class BuildRunnerManager({
+  Clock? clock,
+  required List<WorkspacePackage> packages,
+}) {
+  this
+    : _clock = clock ?? const Clock(),
       _runners = packages.map(_ManagedPackageRunner.new).toList();
 
   final Clock _clock;
@@ -263,7 +267,7 @@ class BuildRunnerManager({Clock? clock, required List<WorkspacePackage> packages
 
     void handleLine(String line) {
       if (_disposed || runner.generation != gen) return;
-      final nextStatus = BuildRunnerOutputParser.parseLine(line);
+      final nextStatus = BuildRunnerOutputParser().parseLine(line);
       if (nextStatus == RunnerStatus.running &&
           runner.status != RunnerStatus.running) {
         runner.currentCycleLines.clear();

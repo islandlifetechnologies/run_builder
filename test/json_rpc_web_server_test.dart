@@ -39,9 +39,12 @@ void main() {
       final html = await resp.transform(utf8.decoder).join();
       expect(html, contains('run_builder'));
       expect(html, contains('demo_pkg'));
+      expect(html, contains('/main.client.dart.js'));
 
       // Verify embedded JS
-      final jsReq = await client.getUrl(baseUri.replace(path: '/main.dart.js'));
+      final jsReq = await client.getUrl(
+        baseUri.replace(path: '/main.client.dart.js'),
+      );
       final jsResp = await jsReq.close();
       expect(jsResp.statusCode, 200);
       final jsBody = await jsResp.transform(utf8.decoder).join();

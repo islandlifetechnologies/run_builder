@@ -7,12 +7,12 @@ import 'ws_client_stub.dart'
     if (dart.library.html) 'ws_client_web.dart';
 
 class const RunBuilderApp({
-    required final DateTime? initialLastChange,
-    required final List<PackageRunnerSnapshot> initialPackages,
-    final bool isDark = true,
-    super.key,
-    required final String workspaceRoot,
-  }) extends StatefulComponent {
+  required final DateTime? initialLastChange,
+  required final List<PackageRunnerSnapshot> initialPackages,
+  final bool isDark = true,
+  super.key,
+  required final String workspaceRoot,
+}) extends StatefulComponent {
   @override
   State<RunBuilderApp> createState() => _RunBuilderAppState();
 }
@@ -44,14 +44,11 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
   Component build(BuildContext context) {
     final selectedPkg = _selectedPackage == null
         ? null
-        : _packages.where((p) => p.name == _selectedPackage).firstOrNull;
+        : _packages.where((pkg) => pkg.name == _selectedPackage).firstOrNull;
 
     return div(
       classes: 'app-shell ${component.isDark ? 'theme-dark' : 'theme-light'}',
-      [
-        _buildSidebar(),
-        _buildContentPane(selectedPkg),
-      ],
+      [_buildSidebar(), _buildContentPane(selectedPkg)],
     );
   }
 
@@ -92,15 +89,19 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
       header(classes: 'content-header', [
         div([
           h2([
-            text(selectedPkg == null ? 'Workspace Summary' : selectedPkg.name),
+            Component.text(
+              selectedPkg == null ? 'Workspace Summary' : selectedPkg.name,
+            ),
           ]),
-          div(classes: 'subtitle', [text(_workspaceRoot)]),
+          div(classes: 'subtitle', [Component.text(_workspaceRoot)]),
         ]),
         div(classes: 'header-meta', [
           if (_softQuitting)
-            span(classes: 'soft-quit-banner', [text('Soft quitting...')]),
+            span(classes: 'soft-quit-banner', [
+              Component.text('Soft quitting...'),
+            ]),
           span(classes: 'last-change', [
-            text('Last change: ${_formatTime(_lastChange)}'),
+            Component.text('Last change: ${_formatTime(_lastChange)}'),
           ]),
         ]),
       ]),
@@ -115,21 +116,23 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
     return div(classes: 'detail-view', [
       div(classes: 'detail-meta-bar', [
         span(classes: 'status-pill status-${pkg.status.label}', [
-          text(pkg.status.label),
+          Component.text(pkg.status.label),
         ]),
         if (pkg.status == RunnerStatus.running && pkg.elapsedMs != null)
-          span(classes: 'timer', [text(_formatRoundedTenths(pkg.elapsedMs!))]),
+          span(classes: 'timer', [
+            Component.text(_formatRoundedTenths(pkg.elapsedMs!)),
+          ]),
         span(classes: 'timestamp', [
-          text('Updated: ${_formatTime(pkg.lastStatusChange)}'),
+          Component.text('Updated: ${_formatTime(pkg.lastStatusChange)}'),
         ]),
-        span(classes: 'pkg-path', [text(pkg.relativePath)]),
+        span(classes: 'pkg-path', [Component.text(pkg.relativePath)]),
       ]),
       div(classes: 'output-card', [
         div(classes: 'output-card-header', [
-          text('Most Recent Output (complete / error)'),
+          Component.text('Most Recent Output (complete / error)'),
         ]),
         pre(classes: 'output-pre', [
-          text(
+          Component.text(
             pkg.lastOutput.isEmpty
                 ? 'Waiting for first build to complete...'
                 : pkg.lastOutput,
@@ -142,25 +145,25 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
   Component _buildSidebar() {
     return aside(classes: 'sidebar', [
       div(classes: 'sidebar-header', [
-        h1([text('run_builder')]),
+        h1([Component.text('run_builder')]),
         span(
           classes: 'conn-badge ${_connected ? 'connected' : 'disconnected'}',
-          [text(_connected ? 'Live' : 'Connecting...')],
+          [Component.text(_connected ? 'Live' : 'Connecting...')],
         ),
       ]),
       div(classes: 'sidebar-actions', [
         button(
           classes: 'action-btn refresh-btn',
           onClick: () => _rpcClient?.sendRefresh(),
-          [text('Refresh')],
+          [Component.text('Refresh')],
         ),
         button(
           classes: 'action-btn clean-btn',
           onClick: () => _rpcClient?.sendClean(),
-          [text('Clean & Restart')],
+          [Component.text('Clean & Restart')],
         ),
       ]),
-      div(classes: 'sidebar-section-label', [text('Views')]),
+      div(classes: 'sidebar-section-label', [Component.text('Views')]),
       button(
         classes: 'nav-item ${_selectedPackage == null ? 'active' : ''}',
         onClick: () {
@@ -168,9 +171,9 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
             _selectedPackage = null;
           });
         },
-        [text('Summary')],
+        [Component.text('Summary')],
       ),
-      div(classes: 'sidebar-section-label', [text('Packages')]),
+      div(classes: 'sidebar-section-label', [Component.text('Packages')]),
       div(classes: 'package-nav-list', [
         for (final pkg in _packages)
           button(
@@ -178,16 +181,14 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
                 'nav-item pkg-nav ${_selectedPackage == pkg.name ? 'active' : ''}',
             onClick: () {
               setState(() {
-                _selectedPackage =
-                    _selectedPackage == pkg.name ? null : pkg.name;
+                _selectedPackage = _selectedPackage == pkg.name
+                    ? null
+                    : pkg.name;
               });
             },
             [
-              span(classes: 'pkg-nav-name', [text(pkg.name)]),
-              span(
-                classes: 'status-dot status-${pkg.status.label}',
-                [],
-              ),
+              span(classes: 'pkg-nav-name', [Component.text(pkg.name)]),
+              span(classes: 'status-dot status-${pkg.status.label}', []),
             ],
           ),
       ]),
@@ -208,19 +209,19 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
           },
           [
             div(classes: 'summary-left', [
-              span(classes: 'pkg-title', [text(pkg.name)]),
-              span(classes: 'pkg-path', [text(pkg.relativePath)]),
+              span(classes: 'pkg-title', [Component.text(pkg.name)]),
+              span(classes: 'pkg-path', [Component.text(pkg.relativePath)]),
             ]),
             div(classes: 'summary-right', [
               span(classes: 'timestamp', [
-                text(_formatTime(pkg.lastStatusChange)),
+                Component.text(_formatTime(pkg.lastStatusChange)),
               ]),
               if (pkg.status == RunnerStatus.running && pkg.elapsedMs != null)
                 span(classes: 'timer', [
-                  text(_formatRoundedTenths(pkg.elapsedMs!)),
+                  Component.text(_formatRoundedTenths(pkg.elapsedMs!)),
                 ]),
               span(classes: 'status-pill status-${pkg.status.label}', [
-                text(pkg.status.label),
+                Component.text(pkg.status.label),
               ]),
             ]),
           ],

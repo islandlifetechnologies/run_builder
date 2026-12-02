@@ -5,6 +5,7 @@ import 'package:run_builder/src/workspace/workspace_scanner.dart';
 import 'package:test/test.dart';
 
 void main() {
+  final scanner = WorkspaceScanner();
   late Directory tempDir;
 
   setUp(() {
@@ -19,7 +20,7 @@ void main() {
 
   test('throws when pubspec.yaml is missing', () {
     expect(
-      () => WorkspaceScanner.scan(tempDir.path),
+      () => scanner.scan(tempDir.path),
       throwsA(isA<WorkspaceException>()),
     );
   });
@@ -32,7 +33,7 @@ environment:
 ''');
 
     expect(
-      () => WorkspaceScanner.scan(tempDir.path),
+      () => scanner.scan(tempDir.path),
       throwsA(isA<WorkspaceException>()),
     );
   });
@@ -59,9 +60,9 @@ dev_dependencies:
   build_runner: ^2.17.1
 ''');
 
-    final pkgWithoutBr =
-        Directory(p.join(tempDir.path, 'packages', 'pkg_without_br'))
-          ..createSync(recursive: true);
+    final pkgWithoutBr = Directory(
+      p.join(tempDir.path, 'packages', 'pkg_without_br'),
+    )..createSync(recursive: true);
     File(p.join(pkgWithoutBr.path, 'pubspec.yaml')).writeAsStringSync('''
 name: pkg_without_br
 resolution: workspace
@@ -69,14 +70,15 @@ environment:
   sdk: ^3.13.0
 ''');
 
-    final info = WorkspaceScanner.scan(tempDir.path);
+    final info = scanner.scan(tempDir.path);
     expect(info.packages.length, 2);
 
     final first = info.packages.firstWhere((pkg) => pkg.name == 'pkg_with_br');
     expect(first.usesBuildRunner, isTrue);
 
-    final second =
-        info.packages.firstWhere((pkg) => pkg.name == 'pkg_without_br');
+    final second = info.packages.firstWhere(
+      (pkg) => pkg.name == 'pkg_without_br',
+    );
     expect(second.usesBuildRunner, isFalse);
   });
 }

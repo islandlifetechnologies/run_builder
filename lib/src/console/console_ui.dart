@@ -20,10 +20,27 @@ enum ConsoleKey {
   other,
 }
 
-class ConsoleController({required final ConsoleTheme theme}) {
+class ConsoleController({
+  final int maxWidth = 120,
+  required final ConsoleTheme theme,
+}) {
   final _keyController = StreamController<ConsoleKey>.broadcast();
   var _active = false;
   StreamSubscription<List<int>>? _stdinSub;
+
+  static String formatDotGap(int gap) {
+    if (gap <= 0) return '';
+    if (gap < 3) return ' ' * gap;
+    return ' ${'.' * (gap - 2)} ';
+  }
+
+  static int resolveColumns({
+    required int maxWidth,
+    required int terminalColumns,
+  }) {
+    if (maxWidth < 0) return terminalColumns;
+    return terminalColumns < maxWidth ? terminalColumns : maxWidth;
+  }
 
   static String _formatRoundedTenths(int elapsedMs) {
     final roundedTenths = ((elapsedMs + 50) ~/ 100);
@@ -37,6 +54,7 @@ class ConsoleController({required final ConsoleTheme theme}) {
     final s = dt.second.toString().padLeft(2, '0');
     return '$h:$m:$s';
   }
+
   static String _padBar(String coloredText, int cols, {required String bg}) {
     // Strips ANSI codes to calculate visible length for right padding.
     final visible = coloredText.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '');
@@ -50,11 +68,14 @@ class ConsoleController({required final ConsoleTheme theme}) {
     return '${s.substring(0, maxLen - 1)}…';
   }
 
-  int get columns => stdout.hasTerminal ? stdout.terminalColumns : 80;
+  int get columns =>
+      resolveColumns(maxWidth: maxWidth, terminalColumns: terminalColumns);
 
   Stream<ConsoleKey> get keys => _keyController.stream;
 
   int get rows => stdout.hasTerminal ? stdout.terminalLines : 24;
+
+  int get terminalColumns => stdout.hasTerminal ? stdout.terminalColumns : 80;
 
   void dispose() {
     exit();
@@ -92,6 +113,102 @@ class ConsoleController({required final ConsoleTheme theme}) {
     }
   }
 
+  String formatRunnerScreen({
+    required DateTime? lastStatusChange,
+    required List<PackageRunnerSnapshot> packages,
+    required String serverUrl,
+    required bool softQuitting,
+    int? terminalColumnsOverride,
+    int? totalRowsOverride,
+    required String workspaceRoot,
+  }) {
+    final fullCols = terminalColumnsOverride ?? terminalColumns;
+    final packageCols = resolveColumns(
+      maxWidth: maxWidth,
+      terminalColumns: fullCols,
+    );
+    final totalRows = totalRowsOverride ?? rows;
+    final buf = StringBuffer('\x1b[H');
+
+    // Header
+    final quitNote = softQuitting
+        ? ' ${theme.statusRunning}[SOFT QUITTING - waiting for idle]${theme.reset}${theme.headerBg}'
+        : '';
+    buf.write(
+      _padBar(
+        '${theme.headerBg}${theme.headerFg}${theme.bold} run_builder ${theme.reset}${theme.headerBg}${theme.muted}($workspaceRoot)$quitNote${theme.reset}',
+        fullCols,
+        bg: theme.headerBg,
+      ),
+    );
+    buf.write('\x1b[K\n');
+
+    // Hotkey bar in header
+    buf.write(
+      '${theme.accent} Hotkeys: [r] Refresh  [c] Clean & Restart  [q] Soft Quit  [Q] Force Quit${theme.reset}\x1b[K\n',
+    );
+    buf.write('${theme.border}${'─' * fullCols}${theme.reset}\x1b[K\n');
+
+    // Package list
+    final bodyRows = (totalRows - 5).clamp(1, 1000);
+    for (var i = 0; i < bodyRows; i++) {
+      if (i >= packages.length) {
+        buf.write('\x1b[K\n');
+        continue;
+      }
+      final pkg = packages[i];
+      final statusLabel = pkg.status.label;
+      final statusColor = switch (pkg.status) {
+        RunnerStatus.running => theme.statusRunning,
+        RunnerStatus.complete => theme.statusComplete,
+        RunnerStatus.error => theme.statusError,
+      };
+
+      final timerText =
+          pkg.status == RunnerStatus.running && pkg.elapsedMs != null
+          ? '${_formatRoundedTenths(pkg.elapsedMs!)} '
+          : '';
+
+      final rightPlain = '$timerText$statusLabel ';
+      final leftMax = (packageCols - rightPlain.length - 2).clamp(
+        10,
+        packageCols,
+      );
+      final leftPlain = ' ${pkg.name}';
+      final leftTruncated = _truncate(leftPlain, leftMax);
+      final gap = (packageCols - leftTruncated.length - rightPlain.length)
+          .clamp(1, packageCols);
+
+      final gapDots = formatDotGap(gap);
+
+      buf.write(
+        '${theme.text}$leftTruncated${theme.reset}${theme.border}$gapDots${theme.reset}${theme.muted}$timerText${theme.reset}$statusColor${theme.bold}$statusLabel${theme.reset} \x1b[K\n',
+      );
+    }
+
+    // Footer fixed at bottom
+    buf.write('\x1b[J');
+    buf.write('\x1b[${totalRows - 1};1H');
+    buf.write('${theme.border}${'─' * fullCols}${theme.reset}\x1b[K\n');
+
+    final leftFooter = ' Web UI: $serverUrl';
+    final timeStr = lastStatusChange != null
+        ? _formatTime(lastStatusChange)
+        : '--:--:--';
+    final rightFooter = 'Last change: $timeStr ';
+    final footerGap = (fullCols - leftFooter.length - rightFooter.length).clamp(
+      1,
+      fullCols,
+    );
+    final footerLine = '$leftFooter${' ' * footerGap}$rightFooter';
+
+    buf.write(
+      '${theme.footerBg}${theme.footerFg}${_truncate(footerLine, fullCols).padRight(fullCols)}${theme.reset}',
+    );
+
+    return buf.toString();
+  }
+
   Future<List<WorkspacePackage>?> promptPackageSelection(
     List<WorkspacePackage> packages,
     String workspaceRoot,
@@ -104,7 +221,8 @@ class ConsoleController({required final ConsoleTheme theme}) {
     var scrollOffset = 0;
 
     void render() {
-      final cols = columns;
+      final fullCols = terminalColumns;
+      final packageCols = columns;
       final totalRows = rows;
       final listHeight = (totalRows - 7).clamp(3, packages.length);
 
@@ -118,7 +236,7 @@ class ConsoleController({required final ConsoleTheme theme}) {
       buf.write(
         _padBar(
           '${theme.headerBg}${theme.headerFg}${theme.bold} run_builder - Select Packages ${theme.reset}',
-          cols,
+          fullCols,
           bg: theme.headerBg,
         ),
       );
@@ -129,7 +247,7 @@ class ConsoleController({required final ConsoleTheme theme}) {
       buf.write(
         '${theme.accent} [↑/↓] Move  [Space] Toggle  [a] Toggle All  [Enter] Start  [q] Quit${theme.reset}\x1b[K\n',
       );
-      buf.write('${theme.border}${'─' * cols}${theme.reset}\x1b[K\n');
+      buf.write('${theme.border}${'─' * fullCols}${theme.reset}\x1b[K\n');
 
       for (var i = 0; i < listHeight; i++) {
         final idx = scrollOffset + i;
@@ -146,7 +264,7 @@ class ConsoleController({required final ConsoleTheme theme}) {
 
         if (isCursor) {
           buf.write(
-            '${theme.selectionBg}${theme.selectionFg}${theme.bold}${_truncate(lineText, cols).padRight(cols)}${theme.reset}\x1b[K\n',
+            '${theme.selectionBg}${theme.selectionFg}${theme.bold}${_truncate(lineText, packageCols).padRight(packageCols)}${theme.reset}\x1b[K\n',
           );
         } else {
           final checkColor = isSelected ? theme.statusComplete : theme.muted;
@@ -161,11 +279,11 @@ class ConsoleController({required final ConsoleTheme theme}) {
       final selectedCount = selected.where((e) => e).length;
       buf.write('\x1b[J');
       buf.write('\x1b[${totalRows - 1};1H');
-      buf.write('${theme.border}${'─' * cols}${theme.reset}\x1b[K\n');
+      buf.write('${theme.border}${'─' * fullCols}${theme.reset}\x1b[K\n');
       buf.write(
         _padBar(
           '${theme.footerBg}${theme.footerFg} Selected: $selectedCount / ${packages.length} packages  (theme: ${theme.name})${theme.reset}',
-          cols,
+          fullCols,
           bg: theme.footerBg,
         ),
       );
@@ -221,75 +339,15 @@ class ConsoleController({required final ConsoleTheme theme}) {
     required bool softQuitting,
     required String workspaceRoot,
   }) {
-    final cols = columns;
-    final totalRows = rows;
-    final buf = StringBuffer('\x1b[H');
-
-    // Header
-    final quitNote = softQuitting
-        ? ' ${theme.statusRunning}[SOFT QUITTING - waiting for idle]${theme.reset}${theme.headerBg}'
-        : '';
-    buf.write(
-      _padBar(
-        '${theme.headerBg}${theme.headerFg}${theme.bold} run_builder ${theme.reset}${theme.headerBg}${theme.muted}($workspaceRoot)$quitNote${theme.reset}',
-        cols,
-        bg: theme.headerBg,
+    stdout.write(
+      formatRunnerScreen(
+        lastStatusChange: lastStatusChange,
+        packages: packages,
+        serverUrl: serverUrl,
+        softQuitting: softQuitting,
+        workspaceRoot: workspaceRoot,
       ),
     );
-    buf.write('\x1b[K\n');
-
-    // Hotkey bar in header
-    buf.write(
-      '${theme.accent} Hotkeys: [r] Refresh  [c] Clean & Restart  [q] Soft Quit  [Q] Force Quit${theme.reset}\x1b[K\n',
-    );
-    buf.write('${theme.border}${'─' * cols}${theme.reset}\x1b[K\n');
-
-    // Package list
-    final bodyRows = (totalRows - 5).clamp(1, 1000);
-    for (var i = 0; i < bodyRows; i++) {
-      if (i >= packages.length) {
-        buf.write('\x1b[K\n');
-        continue;
-      }
-      final pkg = packages[i];
-      final statusLabel = pkg.status.label;
-      final statusColor = switch (pkg.status) {
-        RunnerStatus.running => theme.statusRunning,
-        RunnerStatus.complete => theme.statusComplete,
-        RunnerStatus.error => theme.statusError,
-      };
-
-      final timerText = pkg.status == RunnerStatus.running && pkg.elapsedMs != null
-          ? '${_formatRoundedTenths(pkg.elapsedMs!)} '
-          : '';
-
-      final rightPlain = '$timerText$statusLabel ';
-      final leftMax = (cols - rightPlain.length - 2).clamp(10, cols);
-      final leftPlain = ' ${pkg.name}';
-      final leftTruncated = _truncate(leftPlain, leftMax);
-      final gap = (cols - leftTruncated.length - rightPlain.length).clamp(1, cols);
-
-      buf.write(
-        '${theme.text}$leftTruncated${theme.reset}${' ' * gap}${theme.muted}$timerText${theme.reset}$statusColor${theme.bold}$statusLabel${theme.reset} \x1b[K\n',
-      );
-    }
-
-    // Footer fixed at bottom
-    buf.write('\x1b[J');
-    buf.write('\x1b[${totalRows - 1};1H');
-    buf.write('${theme.border}${'─' * cols}${theme.reset}\x1b[K\n');
-
-    final leftFooter = ' Web UI: $serverUrl';
-    final timeStr = lastStatusChange != null ? _formatTime(lastStatusChange) : '--:--:--';
-    final rightFooter = 'Last change: $timeStr ';
-    final footerGap = (cols - leftFooter.length - rightFooter.length).clamp(1, cols);
-    final footerLine = '$leftFooter${' ' * footerGap}$rightFooter';
-
-    buf.write(
-      '${theme.footerBg}${theme.footerFg}${_truncate(footerLine, cols).padRight(cols)}${theme.reset}',
-    );
-
-    stdout.write(buf.toString());
   }
 
   void _handleRawBytes(List<int> bytes) {

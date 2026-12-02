@@ -80,18 +80,18 @@ Future<void> main(List<String> arguments) async {
 
   final manager = BuildRunnerManager(packages: selectedPackages);
   final webServer = RunBuilderWebServer(
+    isDark: theme.name == 'dark',
     manager: manager,
     workspaceRoot: workspace.rootPath,
-    isDark: theme.name == 'dark',
   );
 
   await webServer.start(preferredPort: options.port);
 
   void render() {
     console.renderRunnerScreen(
+      lastStatusChange: manager.lastStatusChange,
       packages: manager.snapshots,
       serverUrl: webServer.url,
-      lastStatusChange: manager.lastStatusChange,
       softQuitting: manager.isSoftQuitting,
       workspaceRoot: workspace.rootPath,
     );

@@ -1,6 +1,6 @@
 import 'package:args/args.dart';
 
-const String appVersion = '1.0.0';
+const appVersion = '1.0.0';
 
 enum ThemePreference {
   auto,
@@ -8,38 +8,31 @@ enum ThemePreference {
   dark,
 }
 
-class CliOptions {
-  CliOptions({
-    required this.showHelp,
-    required this.showVersion,
-    required this.path,
-    required this.theme,
-    required this.packages,
-    required this.port,
-  });
+class const CliOptions({
+    required final List<String> packages,
+    required final String path,
+    required final int port,
+    required final bool showHelp,
+    required final bool showVersion,
+    required final ThemePreference theme,
+  }) {}
 
-  final bool showHelp;
-  final bool showVersion;
-  final String path;
-  final ThemePreference theme;
-  final List<String> packages;
-  final int port;
-}
+class CliArgsParser() {
+  static String get usage => buildParser().usage;
 
-class CliArgsParser {
   static ArgParser buildParser() {
     return ArgParser()
       ..addFlag(
         'help',
         abbr: 'h',
-        negatable: false,
         help: 'Show this help message and exit.',
+        negatable: false,
       )
       ..addFlag(
         'version',
         abbr: 'v',
-        negatable: false,
         help: 'Show the version and exit.',
+        negatable: false,
       )
       ..addOption(
         'path',
@@ -84,14 +77,12 @@ class CliArgsParser {
     }
 
     return CliOptions(
+      packages: List<String>.unmodifiable(results['package'] as List<String>),
+      path: results['path'] as String,
+      port: port,
       showHelp: results['help'] as bool,
       showVersion: results['version'] as bool,
-      path: results['path'] as String,
       theme: theme,
-      packages: List<String>.unmodifiable(results['package'] as List<String>),
-      port: port,
     );
   }
-
-  static String get usage => buildParser().usage;
 }

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:jaspr/jaspr.dart' as j;
+import 'package:jaspr/dom.dart' as j;
 import 'package:jaspr/server.dart' as js;
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
@@ -14,25 +14,29 @@ import 'app.dart';
 import 'embedded_assets.dart';
 import 'styles.dart';
 
-class RunBuilderWebServer {
-  RunBuilderWebServer({
-    required this.manager,
-    required this.workspaceRoot,
-    required this.isDark,
-  });
-
-  final BuildRunnerManager manager;
-  final String workspaceRoot;
-  final bool isDark;
-
-  HttpServer? _server;
+class RunBuilderWebServer({
+  required final bool isDark,
+  required final BuildRunnerManager manager,
+  required final String workspaceRoot,
+}) {
   final Set<WebSocketChannel> _clients = {};
+  HttpServer? _server;
   StreamSubscription<void>? _stateSub;
 
   String get url {
     final server = _server;
     if (server == null) return 'not started';
     return 'http://localhost:${server.port}';
+  }
+
+  Future<void> close() async {
+    await _stateSub?.cancel();
+    for (final client in List<WebSocketChannel>.from(_clients)) {
+      await client.sink.close();
+    }
+    _clients.clear();
+    await _server?.close(force: true);
+    _server = null;
   }
 
   Future<void> start({int preferredPort = 8080}) async {
@@ -72,24 +76,25 @@ class RunBuilderWebServer {
         );
       }
       if (path.isEmpty || path == '/') {
-        final html = await js.renderComponent(
+        final rendered = await js.renderComponent(
           js.Document(
-            title: 'run_builder',
-            head: [
-              j.link(rel: 'stylesheet', href: '/styles.css'),
-              j.script(defer: true, src: '/main.dart.js', []),
-            ],
             body: RunBuilderApp(
-              initialPackages: manager.snapshots,
               initialLastChange: manager.lastStatusChange,
-              workspaceRoot: workspaceRoot,
+              initialPackages: manager.snapshots,
               isDark: isDark,
+              workspaceRoot: workspaceRoot,
             ),
+            head: [
+              j.link(href: '/styles.css', rel: 'stylesheet'),
+              j.script(defer: true, src: '/main.dart.js'),
+            ],
+            title: 'run_builder',
           ),
         );
-        return Response.ok(
-          html,
-          headers: {'content-type': 'text/html; charset=utf-8'},
+        return Response(
+          rendered.statusCode,
+          body: rendered.body,
+          headers: rendered.headers,
         );
       }
       return Response.notFound('Not found');
@@ -102,29 +107,12 @@ class RunBuilderWebServer {
         preferredPort,
       );
     } on SocketException {
-      _server = await shelf_io.serve(
-        handler,
-        InternetAddress.loopbackIPv4,
-        0,
-      );
+      _server = await shelf_io.serve(handler, InternetAddress.loopbackIPv4, 0);
     }
 
     _stateSub = manager.onStateChanged.listen((_) {
       _broadcastState();
     });
-  }
-
-  Map<String, dynamic> _statePayload() {
-    return {
-      'workspaceRoot': workspaceRoot,
-      'lastStatusChange': manager.lastStatusChange?.toIso8601String(),
-      'softQuitting': manager.isSoftQuitting,
-      'packages': manager.snapshots.map((s) => s.toJson()).toList(),
-    };
-  }
-
-  String _buildStateNotification() {
-    return JsonRpcMessage.notification('state.update', _statePayload());
   }
 
   void _broadcastState() {
@@ -137,6 +125,10 @@ class RunBuilderWebServer {
         _clients.remove(client);
       }
     }
+  }
+
+  String _buildStateNotification() {
+    return JsonRpcMessage.notification('state.update', _statePayload());
   }
 
   Future<void> _handleRpcMessage(
@@ -163,22 +155,21 @@ class RunBuilderWebServer {
         if (id != null) {
           socket.sink.add(
             JsonRpcMessage.errorResponse(
-              id,
-              -32601,
-              'Method not found: ${msg.method}',
+              code: -32601,
+              id: id,
+              message: 'Method not found: ${msg.method}',
             ),
           );
         }
     }
   }
 
-  Future<void> close() async {
-    await _stateSub?.cancel();
-    for (final client in List<WebSocketChannel>.from(_clients)) {
-      await client.sink.close();
-    }
-    _clients.clear();
-    await _server?.close(force: true);
-    _server = null;
+  Map<String, dynamic> _statePayload() {
+    return {
+      'workspaceRoot': workspaceRoot,
+      'lastStatusChange': manager.lastStatusChange?.toIso8601String(),
+      'softQuitting': manager.isSoftQuitting,
+      'packages': manager.snapshots.map((s) => s.toJson()).toList(),
+    };
   }
 }

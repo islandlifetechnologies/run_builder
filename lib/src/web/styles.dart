@@ -1,4 +1,4 @@
-const String appStylesCss = '''
+const appStylesCss = '''
 * {
   box-sizing: border-box;
   margin: 0;

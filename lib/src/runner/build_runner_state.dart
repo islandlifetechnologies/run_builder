@@ -17,24 +17,29 @@ enum RunnerStatus {
   }
 }
 
-class PackageRunnerSnapshot {
-  const PackageRunnerSnapshot({
-    required this.name,
-    required this.path,
-    required this.relativePath,
-    required this.status,
-    required this.lastStatusChange,
-    required this.elapsedMs,
-    required this.lastOutput,
-  });
+class const PackageRunnerSnapshot({
+    required final int? elapsedMs,
+    required final String lastOutput,
+    required final DateTime? lastStatusChange,
+    required final String name,
+    required final String path,
+    required final String relativePath,
+    required final RunnerStatus status,
+  }) {
 
-  final String name;
-  final String path;
-  final String relativePath;
-  final RunnerStatus status;
-  final DateTime? lastStatusChange;
-  final int? elapsedMs;
-  final String lastOutput;
+  factory PackageRunnerSnapshot.fromJson(Map<String, dynamic> json) {
+    final lastChangeStr = json['lastStatusChange'] as String?;
+    return PackageRunnerSnapshot(
+      elapsedMs: json['elapsedMs'] as int?,
+      lastOutput: (json['lastOutput'] as String?) ?? '',
+      lastStatusChange:
+          lastChangeStr != null ? DateTime.tryParse(lastChangeStr) : null,
+      name: json['name'] as String,
+      path: json['path'] as String,
+      relativePath: json['relativePath'] as String,
+      status: RunnerStatus.fromJson(json['status'] as String),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -45,18 +50,4 @@ class PackageRunnerSnapshot {
         'elapsedMs': elapsedMs,
         'lastOutput': lastOutput,
       };
-
-  factory PackageRunnerSnapshot.fromJson(Map<String, dynamic> json) {
-    final lastChangeStr = json['lastStatusChange'] as String?;
-    return PackageRunnerSnapshot(
-      name: json['name'] as String,
-      path: json['path'] as String,
-      relativePath: json['relativePath'] as String,
-      status: RunnerStatus.fromJson(json['status'] as String),
-      lastStatusChange:
-          lastChangeStr != null ? DateTime.tryParse(lastChangeStr) : null,
-      elapsedMs: json['elapsedMs'] as int?,
-      lastOutput: (json['lastOutput'] as String?) ?? '',
-    );
-  }
 }

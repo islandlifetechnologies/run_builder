@@ -5,35 +5,31 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../rpc/json_rpc.dart';
 import '../runner/build_runner_state.dart';
 
-class WebSocketRpcClient {
-  WebSocketRpcClient({
-    required this.onStateUpdate,
-    required this.onConnectionChanged,
-  });
-
-  final void Function(
+class WebSocketRpcClient({
+  required final void Function(bool connected) onConnectionChanged,
+  required final void Function(
     List<PackageRunnerSnapshot> packages,
     DateTime? lastStatusChange,
     bool softQuitting,
     String workspaceRoot,
-  ) onStateUpdate;
-  final void Function(bool connected) onConnectionChanged;
-
+  )
+  onStateUpdate,
+}) {
   WebSocketChannel? _channel;
-  StreamSubscription<dynamic>? _sub;
+  var _disposed = false;
+  var _nextId = 1;
   Timer? _reconnectTimer;
-  bool _disposed = false;
-  int _nextId = 1;
+  StreamSubscription<dynamic>? _sub;
 
   void connect() {
     if (_disposed) return;
     final base = Uri.base;
     final wsScheme = base.scheme == 'https' ? 'wss' : 'ws';
     final wsUri = Uri(
-      scheme: wsScheme,
       host: base.host,
-      port: base.port,
       path: '/ws',
+      port: base.port,
+      scheme: wsScheme,
     );
 
     try {
@@ -60,10 +56,31 @@ class WebSocketRpcClient {
         onError: (_) => _scheduleReconnect(),
       );
 
-      channel.sink.add(JsonRpcMessage.request(_nextId++, 'state.get'));
+      channel.sink.add(
+        JsonRpcMessage.request(id: _nextId++, method: 'state.get'),
+      );
     } catch (_) {
       _scheduleReconnect();
     }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _reconnectTimer?.cancel();
+    _sub?.cancel();
+    _channel?.sink.close();
+  }
+
+  void sendClean() {
+    _channel?.sink.add(
+      JsonRpcMessage.request(id: _nextId++, method: 'runner.clean'),
+    );
+  }
+
+  void sendRefresh() {
+    _channel?.sink.add(
+      JsonRpcMessage.request(id: _nextId++, method: 'runner.refresh'),
+    );
   }
 
   void _applyStatePayload(Map<String, dynamic> payload) {
@@ -73,8 +90,9 @@ class WebSocketRpcClient {
         .map(PackageRunnerSnapshot.fromJson)
         .toList();
     final lastChangeStr = payload['lastStatusChange'] as String?;
-    final lastChange =
-        lastChangeStr != null ? DateTime.tryParse(lastChangeStr) : null;
+    final lastChange = lastChangeStr != null
+        ? DateTime.tryParse(lastChangeStr)
+        : null;
     final softQuitting = payload['softQuitting'] as bool? ?? false;
     final workspaceRoot = payload['workspaceRoot'] as String? ?? '';
     onStateUpdate(packages, lastChange, softQuitting, workspaceRoot);
@@ -88,20 +106,5 @@ class WebSocketRpcClient {
     onConnectionChanged(false);
     _reconnectTimer?.cancel();
     _reconnectTimer = Timer(const Duration(seconds: 2), connect);
-  }
-
-  void sendRefresh() {
-    _channel?.sink.add(JsonRpcMessage.request(_nextId++, 'runner.refresh'));
-  }
-
-  void sendClean() {
-    _channel?.sink.add(JsonRpcMessage.request(_nextId++, 'runner.clean'));
-  }
-
-  void dispose() {
-    _disposed = true;
-    _reconnectTimer?.cancel();
-    _sub?.cancel();
-    _channel?.sink.close();
   }
 }

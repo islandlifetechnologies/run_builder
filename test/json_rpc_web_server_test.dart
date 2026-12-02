@@ -22,9 +22,9 @@ void main() {
       ],
     );
     final server = RunBuilderWebServer(
+      isDark: true,
       manager: manager,
       workspaceRoot: Directory.current.path,
-      isDark: true,
     );
 
     await server.start(preferredPort: 0);
@@ -49,10 +49,10 @@ void main() {
 
       // Verify WebSocket JSON-RPC
       final wsUri = Uri(
-        scheme: 'ws',
         host: baseUri.host,
-        port: baseUri.port,
         path: '/ws',
+        port: baseUri.port,
+        scheme: 'ws',
       );
       final ws = WebSocketChannel.connect(wsUri);
       final messages = <JsonRpcMessage>[];
@@ -73,7 +73,7 @@ void main() {
       });
 
       await gotInitial.future.timeout(const Duration(seconds: 5));
-      ws.sink.add(JsonRpcMessage.request(42, 'state.get'));
+      ws.sink.add(JsonRpcMessage.request(id: 42, method: 'state.get'));
       await gotRpcResponse.future.timeout(const Duration(seconds: 5));
 
       final rpcResp = messages.firstWhere((m) => m.id == 42);

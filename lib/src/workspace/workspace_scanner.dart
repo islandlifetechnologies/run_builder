@@ -1,50 +1,34 @@
-import 'dart:io';
-
+import 'package:file/file.dart';
+import 'package:io_ext/io_ext.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
-class WorkspaceException implements Exception {
-  WorkspaceException(this.message);
-
-  final String message;
-
+class const WorkspaceException(final String message) implements Exception {
   @override
   String toString() => message;
 }
 
-class WorkspacePackage {
-  WorkspacePackage({
-    required this.name,
-    required this.path,
-    required this.relativePath,
-    required this.usesBuildRunner,
-  });
+class const WorkspacePackage({
+    required final String name,
+    required final String path,
+    required final String relativePath,
+    required final bool usesBuildRunner,
+  }) {}
 
-  final String name;
-  final String path;
-  final String relativePath;
-  final bool usesBuildRunner;
-}
+class const WorkspaceInfo({
+    required final List<WorkspacePackage> packages,
+    required final String rootPath,
+  }) {}
 
-class WorkspaceInfo {
-  WorkspaceInfo({
-    required this.rootPath,
-    required this.packages,
-  });
-
-  final String rootPath;
-  final List<WorkspacePackage> packages;
-}
-
-class WorkspaceScanner {
+class WorkspaceScanner() {
   static WorkspaceInfo scan(String inputPath) {
     final rootPath = p.normalize(p.absolute(inputPath));
-    final rootDir = Directory(rootPath);
+    final rootDir = fs.directory(rootPath);
     if (!rootDir.existsSync()) {
       throw WorkspaceException('Path does not exist: $rootPath');
     }
 
-    final pubspecFile = File(p.join(rootPath, 'pubspec.yaml'));
+    final pubspecFile = fs.file(p.join(rootPath, 'pubspec.yaml'));
     if (!pubspecFile.existsSync()) {
       throw WorkspaceException(
         'No pubspec.yaml found in "$rootPath".',
@@ -90,28 +74,28 @@ class WorkspaceScanner {
       );
     }
 
-    return WorkspaceInfo(rootPath: rootPath, packages: packages);
+    return WorkspaceInfo(packages: packages, rootPath: rootPath);
   }
 
   static List<String> _expandWorkspaceEntry(String rootPath, String entry) {
     final normalizedEntry = p.normalize(entry);
     if (!normalizedEntry.contains('*')) {
       final candidate = p.normalize(p.join(rootPath, normalizedEntry));
-      return Directory(candidate).existsSync() ? [candidate] : const [];
+      return fs.directory(candidate).existsSync() ? [candidate] : const [];
     }
 
     // Support trailing /* or /** glob patterns in workspace entries.
     final parts = p.split(normalizedEntry);
     final starIndex = parts.indexWhere((part) => part.contains('*'));
     final baseParts = parts.sublist(0, starIndex);
-    final baseDir = Directory(p.joinAll([rootPath, ...baseParts]));
+    final baseDir = fs.directory(p.joinAll([rootPath, ...baseParts]));
     if (!baseDir.existsSync()) return const [];
 
     final recursive = parts.sublist(starIndex).contains('**');
     final results = <String>[];
     for (final entity in baseDir.listSync(recursive: recursive)) {
       if (entity is Directory) {
-        final pubspec = File(p.join(entity.path, 'pubspec.yaml'));
+        final pubspec = fs.file(p.join(entity.path, 'pubspec.yaml'));
         if (pubspec.existsSync()) {
           results.add(p.normalize(entity.path));
         }
@@ -122,7 +106,7 @@ class WorkspaceScanner {
   }
 
   static WorkspacePackage? _loadPackage(String rootPath, String pkgDirPath) {
-    final pubspecFile = File(p.join(pkgDirPath, 'pubspec.yaml'));
+    final pubspecFile = fs.file(p.join(pkgDirPath, 'pubspec.yaml'));
     if (!pubspecFile.existsSync()) return null;
 
     final dynamic yaml;

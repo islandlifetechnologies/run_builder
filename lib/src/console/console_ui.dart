@@ -20,18 +20,46 @@ enum ConsoleKey {
   other,
 }
 
-class ConsoleController {
-  ConsoleController({required this.theme});
-
-  final ConsoleTheme theme;
-  bool _active = false;
-  StreamSubscription<List<int>>? _stdinSub;
+class ConsoleController({required final ConsoleTheme theme}) {
   final _keyController = StreamController<ConsoleKey>.broadcast();
+  var _active = false;
+  StreamSubscription<List<int>>? _stdinSub;
+
+  static String _formatRoundedTenths(int elapsedMs) {
+    final roundedTenths = ((elapsedMs + 50) ~/ 100);
+    final seconds = roundedTenths / 10.0;
+    return '${seconds.toStringAsFixed(1)}s';
+  }
+
+  static String _formatTime(DateTime dt) {
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    final s = dt.second.toString().padLeft(2, '0');
+    return '$h:$m:$s';
+  }
+  static String _padBar(String coloredText, int cols, {required String bg}) {
+    // Strips ANSI codes to calculate visible length for right padding.
+    final visible = coloredText.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '');
+    final pad = (cols - visible.length).clamp(0, cols);
+    return '$coloredText$bg${' ' * pad}\x1b[0m';
+  }
+
+  static String _truncate(String s, int maxLen) {
+    if (s.length <= maxLen) return s;
+    if (maxLen <= 1) return s.substring(0, maxLen);
+    return '${s.substring(0, maxLen - 1)}…';
+  }
+
+  int get columns => stdout.hasTerminal ? stdout.terminalColumns : 80;
 
   Stream<ConsoleKey> get keys => _keyController.stream;
 
-  int get columns => stdout.hasTerminal ? stdout.terminalColumns : 80;
   int get rows => stdout.hasTerminal ? stdout.terminalLines : 24;
+
+  void dispose() {
+    exit();
+    _keyController.close();
+  }
 
   void enter() {
     if (_active) return;
@@ -61,58 +89,6 @@ class ConsoleController {
     }
     if (stdout.hasTerminal) {
       stdout.write('\x1b[?25h\x1b[?1049l${theme.reset}');
-    }
-  }
-
-  void dispose() {
-    exit();
-    _keyController.close();
-  }
-
-  void _handleRawBytes(List<int> bytes) {
-    if (bytes.isEmpty) return;
-
-    // Escape sequences for arrow keys
-    if (bytes.length >= 3 && bytes[0] == 27 && bytes[1] == 91) {
-      switch (bytes[2]) {
-        case 65:
-          _keyController.add(ConsoleKey.up);
-          return;
-        case 66:
-          _keyController.add(ConsoleKey.down);
-          return;
-      }
-    }
-
-    for (final byte in bytes) {
-      if (byte == 3) {
-        _keyController.add(ConsoleKey.ctrlC);
-      } else if (byte == 10 || byte == 13) {
-        _keyController.add(ConsoleKey.enter);
-      } else if (byte == 32) {
-        _keyController.add(ConsoleKey.space);
-      } else {
-        final ch = utf8.decode([byte], allowMalformed: true);
-        switch (ch) {
-          case 'k':
-            _keyController.add(ConsoleKey.up);
-          case 'j':
-            _keyController.add(ConsoleKey.down);
-          case 'a':
-          case 'A':
-            _keyController.add(ConsoleKey.charA);
-          case 'r':
-            _keyController.add(ConsoleKey.charR);
-          case 'c':
-            _keyController.add(ConsoleKey.charC);
-          case 'q':
-            _keyController.add(ConsoleKey.charQ);
-          case 'Q':
-            _keyController.add(ConsoleKey.charShiftQ);
-          default:
-            _keyController.add(ConsoleKey.other);
-        }
-      }
     }
   }
 
@@ -239,9 +215,9 @@ class ConsoleController {
   }
 
   void renderRunnerScreen({
+    required DateTime? lastStatusChange,
     required List<PackageRunnerSnapshot> packages,
     required String serverUrl,
-    required DateTime? lastStatusChange,
     required bool softQuitting,
     required String workspaceRoot,
   }) {
@@ -316,29 +292,50 @@ class ConsoleController {
     stdout.write(buf.toString());
   }
 
-  static String _formatRoundedTenths(int elapsedMs) {
-    final roundedTenths = ((elapsedMs + 50) ~/ 100);
-    final seconds = roundedTenths / 10.0;
-    return '${seconds.toStringAsFixed(1)}s';
-  }
+  void _handleRawBytes(List<int> bytes) {
+    if (bytes.isEmpty) return;
 
-  static String _formatTime(DateTime dt) {
-    final h = dt.hour.toString().padLeft(2, '0');
-    final m = dt.minute.toString().padLeft(2, '0');
-    final s = dt.second.toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
+    // Escape sequences for arrow keys
+    if (bytes.length >= 3 && bytes[0] == 27 && bytes[1] == 91) {
+      switch (bytes[2]) {
+        case 65:
+          _keyController.add(ConsoleKey.up);
+          return;
+        case 66:
+          _keyController.add(ConsoleKey.down);
+          return;
+      }
+    }
 
-  static String _truncate(String s, int maxLen) {
-    if (s.length <= maxLen) return s;
-    if (maxLen <= 1) return s.substring(0, maxLen);
-    return '${s.substring(0, maxLen - 1)}…';
-  }
-
-  static String _padBar(String coloredText, int cols, {required String bg}) {
-    // Strips ANSI codes to calculate visible length for right padding.
-    final visible = coloredText.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '');
-    final pad = (cols - visible.length).clamp(0, cols);
-    return '$coloredText$bg${' ' * pad}\x1b[0m';
+    for (final byte in bytes) {
+      if (byte == 3) {
+        _keyController.add(ConsoleKey.ctrlC);
+      } else if (byte == 10 || byte == 13) {
+        _keyController.add(ConsoleKey.enter);
+      } else if (byte == 32) {
+        _keyController.add(ConsoleKey.space);
+      } else {
+        final ch = utf8.decode([byte], allowMalformed: true);
+        switch (ch) {
+          case 'k':
+            _keyController.add(ConsoleKey.up);
+          case 'j':
+            _keyController.add(ConsoleKey.down);
+          case 'a':
+          case 'A':
+            _keyController.add(ConsoleKey.charA);
+          case 'r':
+            _keyController.add(ConsoleKey.charR);
+          case 'c':
+            _keyController.add(ConsoleKey.charC);
+          case 'q':
+            _keyController.add(ConsoleKey.charQ);
+          case 'Q':
+            _keyController.add(ConsoleKey.charShiftQ);
+          default:
+            _keyController.add(ConsoleKey.other);
+        }
+      }
+    }
   }
 }

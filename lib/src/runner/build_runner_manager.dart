@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:clock/clock.dart';
+import 'package:io_ext/io_ext.dart';
 
 import '../workspace/workspace_scanner.dart';
 import 'build_runner_state.dart';
@@ -14,15 +15,22 @@ typedef ProcessStarter = Future<Process> Function(
   String? workingDirectory,
 });
 
+/// Signature for watching a package directory recursively.
+typedef DirectoryWatcher = Stream<FileSystemEvent> Function(String path);
+
 class _ManagedPackageRunner(final WorkspacePackage package) {
   final List<String> currentCycleLines = [];
+  Timer? debounceTimer;
   var generation = 0;
   var killedForQuit = false;
   var lastOutput = '';
   DateTime? lastStatusChange;
+  var pendingRebuild = false;
   Process? process;
   DateTime? runStartedAt;
   RunnerStatus status = RunnerStatus.running;
+  // ignore: cancel_subscriptions
+  StreamSubscription<FileSystemEvent>? watchSub;
 
   PackageRunnerSnapshot toSnapshot(DateTime now) {
     final elapsedMs = status == RunnerStatus.running && runStartedAt != null
@@ -42,18 +50,22 @@ class _ManagedPackageRunner(final WorkspacePackage package) {
 
 class BuildRunnerManager({
   Clock? clock,
+  final Duration _debounceDuration = const Duration(milliseconds: 250),
   required List<WorkspacePackage> packages,
   ProcessStarter? startProcess,
+  DirectoryWatcher? watchDirectory,
 }) {
   this
     : _clock = clock ?? const Clock(),
       _runners = packages.map(_ManagedPackageRunner.new).toList(),
-      _startProcess = startProcess ?? _defaultStartProcess;
+      _startProcess = startProcess ?? _defaultStartProcess,
+      _watchDirectory = watchDirectory ?? _defaultWatchDirectory;
 
   final Clock _clock;
   final List<_ManagedPackageRunner> _runners;
   final ProcessStarter _startProcess;
   final _stateController = StreamController<void>.broadcast();
+  final DirectoryWatcher _watchDirectory;
   var _disposed = false;
   DateTime? _lastGlobalStatusChange;
   Future<void>? _operationLock;
@@ -73,6 +85,10 @@ class BuildRunnerManager({
     );
   }
 
+  static Stream<FileSystemEvent> _defaultWatchDirectory(String path) {
+    return fs.directory(path).watch(recursive: true);
+  }
+
   bool get isSoftQuitting => _softQuitting;
   DateTime? get lastStatusChange => _lastGlobalStatusChange;
   Stream<void> get onStateChanged => _stateController.stream;
@@ -85,6 +101,7 @@ class BuildRunnerManager({
   Future<void> cleanAndRestartAll() {
     return _enqueueOperation(() async {
       if (_disposed || _softQuitting) return;
+      _clearPendingRebuilds();
       await _killAllProcesses();
       await Future.wait(
         _runners.map((runner) async {
@@ -115,12 +132,14 @@ class BuildRunnerManager({
   void dispose() {
     _disposed = true;
     _tickTimer?.cancel();
+    _stopAllWatchers();
     _stateController.close();
   }
 
   Future<void> forceQuit() async {
     _disposed = true;
     _tickTimer?.cancel();
+    _stopAllWatchers();
     for (final runner in _runners) {
       runner.generation++;
       runner.killedForQuit = true;
@@ -135,6 +154,7 @@ class BuildRunnerManager({
   Future<void> refreshAll() {
     return _enqueueOperation(() async {
       if (_disposed || _softQuitting) return;
+      _clearPendingRebuilds();
       await _killAllProcesses();
       await Future.wait(_runners.map(_startBuilder));
     });
@@ -144,6 +164,7 @@ class BuildRunnerManager({
     if (_softQuitCompleter != null) return _softQuitCompleter!.future;
     _softQuitting = true;
     _softQuitCompleter = Completer<void>();
+    _stopAllWatchers();
     _notify();
 
     for (final runner in _runners) {
@@ -157,6 +178,9 @@ class BuildRunnerManager({
 
   Future<void> startAll() async {
     _startTickTimer();
+    for (final runner in _runners) {
+      _startWatcher(runner);
+    }
     await Future.wait(_runners.map(_startBuilder));
   }
 
@@ -169,11 +193,48 @@ class BuildRunnerManager({
     }
   }
 
+  void _clearPendingRebuilds() {
+    for (final runner in _runners) {
+      runner.debounceTimer?.cancel();
+      runner.debounceTimer = null;
+      runner.pendingRebuild = false;
+    }
+  }
+
   Future<void> _enqueueOperation(Future<void> Function() op) {
     final prev = _operationLock ?? Future<void>.value();
     final next = prev.then((_) => op());
     _operationLock = next.catchError((_) {});
     return next;
+  }
+
+  bool _isIgnoredPath(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    if (normalized.contains('/.dart_tool/') ||
+        normalized.endsWith('/.dart_tool') ||
+        normalized.contains('/.git/') ||
+        normalized.endsWith('/.git') ||
+        normalized.contains('/build/')) {
+      return true;
+    }
+    const generatedSuffixes = [
+      '.g.dart',
+      '.freezed.dart',
+      '.gr.dart',
+      '.mocks.dart',
+      '.config.dart',
+      '.chopper.dart',
+      '.pb.dart',
+      '.pbenum.dart',
+      '.pbjson.dart',
+      '.pbserver.dart',
+    ];
+    for (final suffix in generatedSuffixes) {
+      if (normalized.endsWith(suffix)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> _killAllProcesses() async {
@@ -206,6 +267,22 @@ class BuildRunnerManager({
     if (!_disposed && !_stateController.isClosed) {
       _stateController.add(null);
     }
+  }
+
+  void _onFileChanged(_ManagedPackageRunner runner, FileSystemEvent event) {
+    if (_disposed || _softQuitting || _isIgnoredPath(event.path)) {
+      return;
+    }
+    runner.debounceTimer?.cancel();
+    runner.debounceTimer = Timer(_debounceDuration, () {
+      runner.debounceTimer = null;
+      if (_disposed || _softQuitting) return;
+      if (runner.process != null) {
+        runner.pendingRebuild = true;
+      } else {
+        unawaited(_startBuilder(runner));
+      }
+    });
   }
 
   void _setStatus(_ManagedPackageRunner runner, RunnerStatus nextStatus) {
@@ -269,6 +346,11 @@ class BuildRunnerManager({
             code == 0 ? RunnerStatus.complete : RunnerStatus.error,
           );
         }
+        if (runner.pendingRebuild && !_softQuitting) {
+          runner.pendingRebuild = false;
+          unawaited(_startBuilder(runner));
+          return;
+        }
         _checkSoftQuitComplete();
       }),
     );
@@ -282,5 +364,21 @@ class BuildRunnerManager({
         _notify();
       }
     });
+  }
+
+  void _startWatcher(_ManagedPackageRunner runner) {
+    if (_disposed || _softQuitting || runner.watchSub != null) return;
+    runner.watchSub = _watchDirectory(runner.package.path)
+        .listen((event) => _onFileChanged(runner, event), onError: (_, _) {});
+  }
+
+  void _stopAllWatchers() {
+    for (final runner in _runners) {
+      runner.debounceTimer?.cancel();
+      runner.debounceTimer = null;
+      runner.pendingRebuild = false;
+      unawaited(runner.watchSub?.cancel());
+      runner.watchSub = null;
+    }
   }
 }

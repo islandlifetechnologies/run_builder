@@ -145,5 +145,84 @@ void main() {
       expect(quitCompleted, isTrue);
       expect(manager.snapshots.single.status, RunnerStatus.complete);
     });
+
+    test(
+      'watches folders and re-runs build_runner build on source changes',
+      () async {
+        final watchController = StreamController<FileSystemEvent>.broadcast();
+        addTearDown(watchController.close);
+
+        final launched = <_FakeProcess>[];
+        final manager = BuildRunnerManager(
+          packages: const [pkgA],
+          startProcess: (exe, args, {workingDirectory}) async {
+            final proc = _FakeProcess();
+            launched.add(proc);
+            return proc;
+          },
+          watchDirectory: (_) => watchController.stream,
+        );
+        addTearDown(manager.dispose);
+
+        await manager.startAll();
+        expect(launched, hasLength(1));
+
+        await launched[0].finish(0);
+        await pumpEventQueue();
+        expect(manager.snapshots.single.status, RunnerStatus.complete);
+
+        // Ignored paths (.dart_tool, .g.dart, .git) must not trigger a rebuild.
+        watchController.add(
+          FileSystemModifyEvent(
+            '/ws/packages/pkg_a/.dart_tool/build.log',
+            false,
+            false,
+          ),
+        );
+        watchController.add(
+          FileSystemModifyEvent(
+            '/ws/packages/pkg_a/lib/model.g.dart',
+            false,
+            false,
+          ),
+        );
+        watchController.add(
+          FileSystemModifyEvent('/ws/packages/pkg_a/.git/index', false, false),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(launched, hasLength(1));
+
+        // Real source change triggers a rebuild.
+        watchController.add(
+          FileSystemModifyEvent(
+            '/ws/packages/pkg_a/lib/model.dart',
+            false,
+            false,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(launched, hasLength(2));
+        expect(manager.snapshots.single.status, RunnerStatus.running);
+
+        // A change while already building queues one follow-up rebuild.
+        watchController.add(
+          FileSystemModifyEvent(
+            '/ws/packages/pkg_a/lib/other.dart',
+            false,
+            false,
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(launched, hasLength(2));
+
+        await launched[1].finish(0);
+        await pumpEventQueue();
+        expect(launched, hasLength(3));
+
+        await launched[2].finish(0);
+        await pumpEventQueue();
+        expect(manager.snapshots.single.status, RunnerStatus.complete);
+      },
+    );
   });
 }

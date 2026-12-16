@@ -20,8 +20,8 @@ ConsoleThemeData resolveConsoleTheme(ThemePreference preference) {
 /// Top-level `run_builder` application widget that optionally prompts for
 /// package selection before starting the runner dashboard and web server.
 class const RunBuilderApp({
-  super.key,
   final List<WorkspacePackage>? initialPackages,
+  super.key,
   final int maxWidth = 120,
   final int port = 0,
   required final ConsoleThemeData theme,
@@ -33,8 +33,8 @@ class const RunBuilderApp({
 
 class _RunBuilderAppState() extends State<RunBuilderApp> {
   BuildRunnerManager? _manager;
-  RunBuilderWebServer? _webServer;
   var _starting = false;
+  RunBuilderWebServer? _webServer;
 
   @override
   void initState() {

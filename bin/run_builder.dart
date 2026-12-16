@@ -4,8 +4,6 @@ import 'dart:io';
 import 'package:interactive_console/interactive_console.dart';
 import 'package:run_builder/src/cli/cli_args.dart';
 import 'package:run_builder/src/console/run_builder_app.dart';
-import 'package:run_builder/src/runner/build_runner_manager.dart';
-import 'package:run_builder/src/web/web_server.dart';
 import 'package:run_builder/src/workspace/workspace_scanner.dart';
 
 Future<void> main(List<String> arguments) async {
@@ -48,10 +46,10 @@ Future<void> main(List<String> arguments) async {
 
   final theme = resolveConsoleTheme(options.theme);
 
-  List<WorkspacePackage> selectedPackages;
+  List<WorkspacePackage>? initialPackages;
   if (options.packages.isNotEmpty) {
     final requested = options.packages.toSet();
-    selectedPackages = workspace.packages
+    final selectedPackages = workspace.packages
         .where((pkg) => requested.contains(pkg.name))
         .toList();
     final foundNames = selectedPackages.map((p) => p.name).toSet();
@@ -63,49 +61,17 @@ Future<void> main(List<String> arguments) async {
       exitCode = 1;
       return;
     }
-  } else {
-    List<WorkspacePackage>? chosen;
-    await runConsoleApp(
-      Navigator(
-        home: PackageSelectorScreen(
-          onComplete: (selected) => chosen = selected,
-          packages: workspace.packages,
-          workspaceRoot: workspace.rootPath,
-        ),
-      ),
-      theme: theme,
-    );
-    if (chosen == null || chosen!.isEmpty) {
-      return;
-    }
-    selectedPackages = chosen!;
+    initialPackages = selectedPackages;
   }
 
-  final manager = BuildRunnerManager(packages: selectedPackages);
-  final webServer = RunBuilderWebServer(
-    isDark: theme.name == 'dark',
-    manager: manager,
-    workspaceRoot: workspace.rootPath,
+  await runConsoleApp(
+    RunBuilderApp(
+      initialPackages: initialPackages,
+      maxWidth: options.maxWidth,
+      port: options.port,
+      theme: theme,
+      workspace: workspace,
+    ),
+    theme: theme,
   );
-
-  await webServer.start(preferredPort: options.port);
-  unawaited(manager.startAll());
-
-  try {
-    await runConsoleApp(
-      Navigator(
-        home: RunnerDashboardScreen(
-          manager: manager,
-          maxWidth: options.maxWidth,
-          serverUrl: webServer.url,
-          workspaceRoot: workspace.rootPath,
-        ),
-      ),
-      theme: theme,
-    );
-  } finally {
-    await manager.forceQuit();
-    await webServer.close();
-    manager.dispose();
-  }
 }

@@ -7,43 +7,12 @@ import 'package:clock/clock.dart';
 import '../workspace/workspace_scanner.dart';
 import 'build_runner_state.dart';
 
-class const BuildRunnerOutputParser() {
-  RunnerStatus? parseLine(String line) {
-    final trimmed = line.trim();
-    if (trimmed.isEmpty) return null;
-
-    // Completion patterns
-    if (trimmed.contains('Succeeded after ') ||
-        trimmed.contains('Built with build_runner in ') ||
-        RegExp(r'\bBuilt\b.*\bin\s+\d').hasMatch(trimmed)) {
-      return RunnerStatus.complete;
-    }
-
-    // Error patterns
-    if (trimmed.contains('Failed after ') ||
-        trimmed.contains('Build failed') ||
-        trimmed.startsWith('[SEVERE]') ||
-        trimmed.contains(' [SEVERE] ')) {
-      return RunnerStatus.error;
-    }
-
-    // Running patterns
-    if (trimmed.contains('Starting Build') ||
-        trimmed.contains('Starting build') ||
-        trimmed.contains('Building...') ||
-        trimmed.contains('Running build') ||
-        trimmed.contains('Updating asset graph') ||
-        trimmed.contains('Generating build script') ||
-        trimmed.contains('Creating build script snapshot') ||
-        trimmed.contains('Initializing inputs') ||
-        trimmed.contains('Invalidating asset graph') ||
-        trimmed.contains('Reading cached asset graph')) {
-      return RunnerStatus.running;
-    }
-
-    return null;
-  }
-}
+/// Signature for starting a child process (defaults to [Process.start]).
+typedef ProcessStarter = Future<Process> Function(
+  String executable,
+  List<String> arguments, {
+  String? workingDirectory,
+});
 
 class _ManagedPackageRunner(final WorkspacePackage package) {
   final List<String> currentCycleLines = [];
@@ -74,13 +43,16 @@ class _ManagedPackageRunner(final WorkspacePackage package) {
 class BuildRunnerManager({
   Clock? clock,
   required List<WorkspacePackage> packages,
+  ProcessStarter? startProcess,
 }) {
   this
     : _clock = clock ?? const Clock(),
-      _runners = packages.map(_ManagedPackageRunner.new).toList();
+      _runners = packages.map(_ManagedPackageRunner.new).toList(),
+      _startProcess = startProcess ?? _defaultStartProcess;
 
   final Clock _clock;
   final List<_ManagedPackageRunner> _runners;
+  final ProcessStarter _startProcess;
   final _stateController = StreamController<void>.broadcast();
   var _disposed = false;
   DateTime? _lastGlobalStatusChange;
@@ -88,6 +60,18 @@ class BuildRunnerManager({
   Completer<void>? _softQuitCompleter;
   var _softQuitting = false;
   Timer? _tickTimer;
+
+  static Future<Process> _defaultStartProcess(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+  }) {
+    return Process.start(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+    );
+  }
 
   bool get isSoftQuitting => _softQuitting;
   DateTime? get lastStatusChange => _lastGlobalStatusChange;
@@ -124,7 +108,7 @@ class BuildRunnerManager({
           }
         }),
       );
-      await Future.wait(_runners.map(_startWatcher));
+      await Future.wait(_runners.map(_startBuilder));
     });
   }
 
@@ -152,7 +136,7 @@ class BuildRunnerManager({
     return _enqueueOperation(() async {
       if (_disposed || _softQuitting) return;
       await _killAllProcesses();
-      await Future.wait(_runners.map(_startWatcher));
+      await Future.wait(_runners.map(_startBuilder));
     });
   }
 
@@ -173,7 +157,7 @@ class BuildRunnerManager({
 
   Future<void> startAll() async {
     _startTickTimer();
-    await Future.wait(_runners.map(_startWatcher));
+    await Future.wait(_runners.map(_startBuilder));
   }
 
   void _checkSoftQuitComplete() {
@@ -241,6 +225,55 @@ class BuildRunnerManager({
     _notify();
   }
 
+  Future<void> _startBuilder(_ManagedPackageRunner runner) async {
+    if (_disposed || _softQuitting) return;
+    final gen = ++runner.generation;
+    runner.killedForQuit = false;
+    runner.currentCycleLines.clear();
+    _setStatus(runner, RunnerStatus.running);
+
+    final process = await _startProcess('dart', const [
+      'run',
+      'build_runner',
+      'build',
+    ], workingDirectory: runner.package.path);
+    runner.process = process;
+
+    void handleLine(String line) {
+      if (_disposed || runner.generation != gen) return;
+      runner.currentCycleLines.add(line);
+      runner.lastOutput = runner.currentCycleLines.join('\n');
+      _notify();
+    }
+
+    final stdoutDone = process.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(handleLine)
+        .asFuture<void>();
+    final stderrDone = process.stderr
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(handleLine)
+        .asFuture<void>();
+
+    unawaited(
+      Future.wait([process.exitCode, stdoutDone, stderrDone]).then((results) {
+        if (_disposed || runner.generation != gen) return;
+        final code = results.first as int;
+        runner.process = null;
+        runner.lastOutput = runner.currentCycleLines.join('\n');
+        if (!runner.killedForQuit) {
+          _setStatus(
+            runner,
+            code == 0 ? RunnerStatus.complete : RunnerStatus.error,
+          );
+        }
+        _checkSoftQuitComplete();
+      }),
+    );
+  }
+
   void _startTickTimer() {
     _tickTimer?.cancel();
     _tickTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
@@ -249,72 +282,5 @@ class BuildRunnerManager({
         _notify();
       }
     });
-  }
-
-  Future<void> _startWatcher(_ManagedPackageRunner runner) async {
-    if (_disposed || _softQuitting) return;
-    final gen = ++runner.generation;
-    runner.killedForQuit = false;
-    runner.currentCycleLines.clear();
-    _setStatus(runner, RunnerStatus.running);
-
-    final process = await Process.start('dart', [
-      'run',
-      'build_runner',
-      'watch',
-    ], workingDirectory: runner.package.path);
-    runner.process = process;
-
-    void handleLine(String line) {
-      if (_disposed || runner.generation != gen) return;
-      final nextStatus = BuildRunnerOutputParser().parseLine(line);
-      if (nextStatus == RunnerStatus.running &&
-          runner.status != RunnerStatus.running) {
-        runner.currentCycleLines.clear();
-      }
-      runner.currentCycleLines.add(line);
-
-      if (nextStatus != null) {
-        if (nextStatus == RunnerStatus.complete ||
-            nextStatus == RunnerStatus.error) {
-          runner.lastOutput = runner.currentCycleLines.join('\n');
-        }
-        _setStatus(runner, nextStatus);
-
-        if (_softQuitting &&
-            (nextStatus == RunnerStatus.complete ||
-                nextStatus == RunnerStatus.error)) {
-          _killForSoftQuit(runner);
-        }
-      } else if (runner.status == RunnerStatus.complete ||
-          runner.status == RunnerStatus.error) {
-        // Capture trailing lines of a completed/errored cycle.
-        runner.lastOutput = runner.currentCycleLines.join('\n');
-        _notify();
-      }
-    }
-
-    process.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(handleLine);
-    process.stderr
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(handleLine);
-
-    unawaited(
-      process.exitCode.then((code) {
-        if (_disposed || runner.generation != gen) return;
-        runner.process = null;
-        if (!runner.killedForQuit && code != 0) {
-          if (runner.currentCycleLines.isNotEmpty) {
-            runner.lastOutput = runner.currentCycleLines.join('\n');
-          }
-          _setStatus(runner, RunnerStatus.error);
-        }
-        _checkSoftQuitComplete();
-      }),
-    );
   }
 }

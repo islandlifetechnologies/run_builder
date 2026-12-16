@@ -5,6 +5,7 @@ import 'package:interactive_console/interactive_console.dart';
 import '../cli/cli_args.dart';
 import '../runner/build_runner_manager.dart';
 import '../runner/build_runner_state.dart';
+import '../web/web_server.dart';
 import '../workspace/workspace_scanner.dart';
 
 /// Resolves a CLI [ThemePreference] to an [interactive_console] theme.
@@ -14,6 +15,109 @@ ConsoleThemeData resolveConsoleTheme(ThemePreference preference) {
     ThemePreference.dark => ConsoleThemeData.dark,
     ThemePreference.auto => ConsoleThemeData.auto(),
   };
+}
+
+/// Top-level `run_builder` application widget that optionally prompts for
+/// package selection before starting the runner dashboard and web server.
+class const RunBuilderApp({
+  super.key,
+  final List<WorkspacePackage>? initialPackages,
+  final int maxWidth = 120,
+  final int port = 0,
+  required final ConsoleThemeData theme,
+  required final WorkspaceInfo workspace,
+}) extends StatefulWidget {
+  @override
+  State<RunBuilderApp> createState() => _RunBuilderAppState();
+}
+
+class _RunBuilderAppState() extends State<RunBuilderApp> {
+  BuildRunnerManager? _manager;
+  RunBuilderWebServer? _webServer;
+  var _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initialPackages;
+    if (initial != null && initial.isNotEmpty) {
+      unawaited(_startRunner(initial));
+    }
+  }
+
+  @override
+  void dispose() {
+    final manager = _manager;
+    final webServer = _webServer;
+    _manager = null;
+    _webServer = null;
+    if (manager != null) {
+      unawaited(manager.forceQuit().whenComplete(manager.dispose));
+    }
+    if (webServer != null) {
+      unawaited(webServer.close());
+    }
+    super.dispose();
+  }
+
+  Future<void> _startRunner(List<WorkspacePackage> selected) async {
+    if (_starting || !mounted) return;
+    _starting = true;
+    final manager = BuildRunnerManager(packages: selected);
+    final webServer = RunBuilderWebServer(
+      isDark: widget.theme.name == 'dark',
+      manager: manager,
+      workspaceRoot: widget.workspace.rootPath,
+    );
+    await webServer.start(preferredPort: widget.port);
+    if (!mounted) {
+      await webServer.close();
+      manager.dispose();
+      return;
+    }
+    setState(() {
+      _manager = manager;
+      _webServer = webServer;
+    });
+    unawaited(manager.startAll());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = _manager;
+    final webServer = _webServer;
+    if (manager != null && webServer != null) {
+      return Navigator(
+        home: RunnerDashboardScreen(
+          manager: manager,
+          maxWidth: widget.maxWidth,
+          serverUrl: webServer.url,
+          workspaceRoot: widget.workspace.rootPath,
+        ),
+      );
+    }
+
+    if (widget.initialPackages != null && widget.initialPackages!.isNotEmpty) {
+      return const Screen(
+        canPop: false,
+        child: Center(child: Spinner(label: 'Starting build_runner...')),
+      );
+    }
+
+    return Navigator(
+      home: PackageSelectorScreen(
+        onComplete: (selected) {
+          if (selected == null || selected.isEmpty) {
+            ConsoleApp.maybeOf(context)?.exit();
+            return;
+          }
+          unawaited(_startRunner(selected));
+        },
+        packages: widget.workspace.packages,
+        workspaceRoot: widget.workspace.rootPath,
+      ),
+    );
+  }
 }
 
 /// Interactive package-selection screen backed by `interactive_console`.
@@ -36,7 +140,6 @@ class _PackageSelectorScreenState() extends State<PackageSelectorScreen> {
 
   void _cancel() {
     widget.onComplete(null);
-    ConsoleApp.maybeOf(context)?.exit();
   }
 
   void _confirm() {
@@ -45,7 +148,6 @@ class _PackageSelectorScreenState() extends State<PackageSelectorScreen> {
         if (_selected.contains(pkg)) pkg,
     ];
     widget.onComplete(chosen);
-    ConsoleApp.maybeOf(context)?.exit();
   }
 
   void _onChoiceChanged(WorkspacePackage pkg, bool isSelected) {

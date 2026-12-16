@@ -1,93 +1,144 @@
-import 'package:run_builder/src/console/console_theme.dart';
-import 'package:run_builder/src/console/console_ui.dart';
-import 'package:run_builder/src/runner/build_runner_state.dart';
+import 'package:interactive_console/interactive_console.dart';
+import 'package:interactive_console/testing.dart';
+import 'package:run_builder/src/cli/cli_args.dart';
+import 'package:run_builder/src/console/run_builder_app.dart';
+import 'package:run_builder/src/runner/build_runner_manager.dart';
+import 'package:run_builder/src/workspace/workspace_scanner.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('ConsoleController.resolveColumns', () {
-    test('caps terminal width at maxWidth when positive', () {
+  group('resolveConsoleTheme', () {
+    test('resolves light and dark themes', () {
       expect(
-        ConsoleController.resolveColumns(maxWidth: 120, terminalColumns: 200),
-        120,
+        resolveConsoleTheme(ThemePreference.light).name,
+        ConsoleThemeData.light.name,
       );
       expect(
-        ConsoleController.resolveColumns(maxWidth: 120, terminalColumns: 80),
-        80,
-      );
-      expect(
-        ConsoleController.resolveColumns(maxWidth: 100, terminalColumns: 100),
-        100,
-      );
-    });
-
-    test('uses full terminal width when maxWidth is -1', () {
-      expect(
-        ConsoleController.resolveColumns(maxWidth: -1, terminalColumns: 200),
-        200,
-      );
-      expect(
-        ConsoleController.resolveColumns(maxWidth: -1, terminalColumns: 80),
-        80,
+        resolveConsoleTheme(ThemePreference.dark).name,
+        ConsoleThemeData.dark.name,
       );
     });
   });
 
-  group('ConsoleController.formatDotGap', () {
-    test('fills gaps of 3 or more with padded dots matching exact width', () {
-      expect(ConsoleController.formatDotGap(3), ' . ');
-      expect(ConsoleController.formatDotGap(6), ' .... ');
-      expect(ConsoleController.formatDotGap(10).length, 10);
+  group('PackageSelectorScreen', () {
+    const packages = [
+      WorkspacePackage(
+        name: 'pkg_a',
+        path: '/ws/packages/pkg_a',
+        relativePath: 'packages/pkg_a',
+        usesBuildRunner: true,
+      ),
+      WorkspacePackage(
+        name: 'pkg_b',
+        path: '/ws/packages/pkg_b',
+        relativePath: 'packages/pkg_b',
+        usesBuildRunner: false,
+      ),
+    ];
+
+    testWidgets('preselects build_runner packages and toggles/confirms', (
+      tester,
+    ) async {
+      List<WorkspacePackage>? result;
+      await tester.pumpWidget(
+        Navigator(
+          home: PackageSelectorScreen(
+            onComplete: (selected) => result = selected,
+            packages: packages,
+            workspaceRoot: '/ws',
+          ),
+        ),
+      );
+
+      expect(tester.hasText('run_builder - Select Packages'), isTrue);
+      expect(tester.hasText('1/2 selected'), isTrue);
+      expect(tester.hasText('pkg_a'), isTrue);
+      expect(tester.hasText('pkg_b'), isTrue);
+
+      // 'a' toggles all -> 2/2 selected.
+      await tester.sendKey(LogicalKey.character, character: 'a');
+      expect(tester.hasText('2/2 selected'), isTrue);
+
+      // Enter submits selection because toggleOnEnter is false on ChoiceList.
+      await tester.sendKey(LogicalKey.enter);
+      expect(result?.map((p) => p.name).toList(), ['pkg_a', 'pkg_b']);
     });
 
-    test('falls back to spaces for narrow gaps', () {
-      expect(ConsoleController.formatDotGap(0), '');
-      expect(ConsoleController.formatDotGap(1), ' ');
-      expect(ConsoleController.formatDotGap(2), '  ');
+    testWidgets('cancels selection on q', (tester) async {
+      var completed = false;
+      List<WorkspacePackage>? result = const [];
+
+      await tester.pumpWidget(
+        Navigator(
+          home: PackageSelectorScreen(
+            onComplete: (selected) {
+              completed = true;
+              result = selected;
+            },
+            packages: packages,
+            workspaceRoot: '/ws',
+          ),
+        ),
+      );
+
+      await tester.sendKey(LogicalKey.character, character: 'q');
+      expect(completed, isTrue);
+      expect(result, isNull);
     });
   });
 
-  group('ConsoleController.formatRunnerScreen', () {
-    test('uses full width for header and footer while limiting package rows to maxWidth', () {
-      final controller = ConsoleController(
-        maxWidth: 60,
-        theme: ConsoleTheme.dark,
-      );
-      final output = controller.formatRunnerScreen(
-        lastStatusChange: null,
+  group('RunnerDashboardScreen', () {
+    testWidgets('renders packages, hotkeys, web UI URL, and quit handlers', (
+      tester,
+    ) async {
+      final manager = BuildRunnerManager(
         packages: const [
-          PackageRunnerSnapshot(
-            elapsedMs: null,
-            lastOutput: '',
-            lastStatusChange: null,
-            name: 'my_pkg',
-            path: '/tmp/ws/packages/my_pkg',
-            relativePath: 'packages/my_pkg',
-            status: RunnerStatus.complete,
+          WorkspacePackage(
+            name: 'pkg_a',
+            path: '/ws/packages/pkg_a',
+            relativePath: 'packages/pkg_a',
+            usesBuildRunner: true,
+          ),
+          WorkspacePackage(
+            name: 'pkg_b',
+            path: '/ws/packages/pkg_b',
+            relativePath: 'packages/pkg_b',
+            usesBuildRunner: true,
           ),
         ],
-        serverUrl: 'http://localhost:12345',
-        softQuitting: false,
-        terminalColumnsOverride: 100,
-        totalRowsOverride: 10,
-        workspaceRoot: '/tmp/ws',
+      );
+      addTearDown(manager.dispose);
+
+      var softQuits = 0;
+      var forceQuits = 0;
+
+      await tester.pumpWidget(
+        Navigator(
+          home: RunnerDashboardScreen(
+            manager: manager,
+            maxWidth: 100,
+            onForceQuit: () => forceQuits++,
+            onSoftQuit: () => softQuits++,
+            serverUrl: 'http://127.0.0.1:8080',
+            workspaceRoot: '/ws',
+          ),
+        ),
+        size: const Size(120, 24),
       );
 
-      final plainLines = output
-          .replaceAll(RegExp(r'\x1b\[[0-9;?]*[A-Za-z]'), '')
-          .split('\n');
+      expect(tester.hasText('run_builder'), isTrue);
+      expect(tester.hasText('pkg_a'), isTrue);
+      expect(tester.hasText('pkg_b'), isTrue);
+      expect(tester.hasText('running'), isTrue);
+      expect(tester.hasText('Web UI: http://127.0.0.1:8080'), isTrue);
+      expect(tester.hasText('Last change: --:--:--'), isTrue);
+      expect(tester.hasText('Refresh'), isTrue);
 
-      // Header bar and border should span full terminal width (100).
-      expect(plainLines[0].length, 100);
-      expect(plainLines[2], '─' * 100);
+      await tester.sendKey(LogicalKey.character, character: 'q');
+      expect(softQuits, 1);
 
-      // Package row should be limited to maxWidth (60).
-      expect(plainLines[3].length, 60);
-      expect(plainLines[3], startsWith(' my_pkg '));
-      expect(plainLines[3], endsWith(' complete '));
-
-      // Footer border and bar should span full terminal width (100).
-      expect(plainLines[plainLines.length - 2], '─' * 100);
-      expect(plainLines.last.length, 100);
+      await tester.sendKey(LogicalKey.character, character: 'Q', shift: true);
+      expect(forceQuits, 1);
     });
   });
 }

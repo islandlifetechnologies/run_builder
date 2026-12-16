@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:interactive_console/interactive_console.dart';
 import 'package:run_builder/src/cli/cli_args.dart';
-import 'package:run_builder/src/console/console_theme.dart';
-import 'package:run_builder/src/console/console_ui.dart';
+import 'package:run_builder/src/console/run_builder_app.dart';
 import 'package:run_builder/src/runner/build_runner_manager.dart';
 import 'package:run_builder/src/web/web_server.dart';
 import 'package:run_builder/src/workspace/workspace_scanner.dart';
@@ -46,8 +46,7 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
-  final theme = ConsoleTheme.resolve(options.theme);
-  final console = ConsoleController(maxWidth: options.maxWidth, theme: theme);
+  final theme = resolveConsoleTheme(options.theme);
 
   List<WorkspacePackage> selectedPackages;
   if (options.packages.isNotEmpty) {
@@ -65,19 +64,22 @@ Future<void> main(List<String> arguments) async {
       return;
     }
   } else {
-    console.enter();
-    final chosen = await console.promptPackageSelection(
-      workspace.packages,
-      workspace.rootPath,
+    List<WorkspacePackage>? chosen;
+    await runConsoleApp(
+      Navigator(
+        home: PackageSelectorScreen(
+          onComplete: (selected) => chosen = selected,
+          packages: workspace.packages,
+          workspaceRoot: workspace.rootPath,
+        ),
+      ),
+      theme: theme,
     );
-    if (chosen == null || chosen.isEmpty) {
-      console.dispose();
+    if (chosen == null || chosen!.isEmpty) {
       return;
     }
-    selectedPackages = chosen;
+    selectedPackages = chosen!;
   }
-
-  console.enter();
 
   final manager = BuildRunnerManager(packages: selectedPackages);
   final webServer = RunBuilderWebServer(
@@ -87,70 +89,23 @@ Future<void> main(List<String> arguments) async {
   );
 
   await webServer.start(preferredPort: options.port);
-
-  void render() {
-    console.renderRunnerScreen(
-      lastStatusChange: manager.lastStatusChange,
-      packages: manager.snapshots,
-      serverUrl: webServer.url,
-      softQuitting: manager.isSoftQuitting,
-      workspaceRoot: workspace.rootPath,
-    );
-  }
-
-  final stateSub = manager.onStateChanged.listen((_) => render());
-  final doneCompleter = Completer<void>();
-
-  Future<void> triggerSoftQuit() async {
-    render();
-    await manager.softQuit();
-    if (!doneCompleter.isCompleted) {
-      doneCompleter.complete();
-    }
-  }
-
-  Future<void> triggerForceQuit() async {
-    await manager.forceQuit();
-    if (!doneCompleter.isCompleted) {
-      doneCompleter.complete();
-    }
-  }
-
-  final keySub = console.keys.listen((key) {
-    switch (key) {
-      case ConsoleKey.charR:
-        unawaited(manager.refreshAll());
-      case ConsoleKey.charC:
-        unawaited(manager.cleanAndRestartAll());
-      case ConsoleKey.charQ:
-        unawaited(triggerSoftQuit());
-      case ConsoleKey.charShiftQ:
-      case ConsoleKey.ctrlC:
-        unawaited(triggerForceQuit());
-      default:
-        break;
-    }
-  });
-
-  final sigIntSub = ProcessSignal.sigint.watch().listen((_) {
-    unawaited(triggerForceQuit());
-  });
-  final sigTermSub = ProcessSignal.sigterm.watch().listen((_) {
-    unawaited(triggerForceQuit());
-  });
-
-  render();
   unawaited(manager.startAll());
 
   try {
-    await doneCompleter.future;
+    await runConsoleApp(
+      Navigator(
+        home: RunnerDashboardScreen(
+          manager: manager,
+          maxWidth: options.maxWidth,
+          serverUrl: webServer.url,
+          workspaceRoot: workspace.rootPath,
+        ),
+      ),
+      theme: theme,
+    );
   } finally {
-    await sigIntSub.cancel();
-    await sigTermSub.cancel();
-    await keySub.cancel();
-    await stateSub.cancel();
+    await manager.forceQuit();
     await webServer.close();
     manager.dispose();
-    console.dispose();
   }
 }

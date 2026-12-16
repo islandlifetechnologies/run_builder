@@ -1,27 +1,40 @@
 import 'dart:convert';
 
 class const JsonRpcMessage({
-    final Map<String, dynamic>? error,
-    final Object? id,
-    final String? method,
-    final Map<String, dynamic>? params,
-    final Object? result,
+  final Map<String, dynamic>? error,
+  final Object? id,
+  final String? method,
+  final Map<String, dynamic>? params,
+  final Object? result,
+}) {
+  static String errorResponse({
+    required int code,
+    required Object? id,
+    required String message,
   }) {
-  static String errorResponse({required int code, required Object? id, required String message}) {
     return JsonRpcMessage(
       error: {'code': code, 'message': message},
       id: id,
     ).encode();
   }
+
   static String notification(String method, [Map<String, dynamic>? params]) {
     return JsonRpcMessage(method: method, params: params).encode();
   }
-  static String request({required Object id, required String method, Map<String, dynamic>? params}) {
+
+  static String request({
+    required Object id,
+    required String method,
+    Map<String, dynamic>? params,
+  }) {
     return JsonRpcMessage(id: id, method: method, params: params).encode();
   }
 
   static String response(Object id, Object? result) {
-    return JsonRpcMessage(id: id, result: result ?? const <String, dynamic>{}).encode();
+    return JsonRpcMessage(
+      id: id,
+      result: result ?? const <String, dynamic>{},
+    ).encode();
   }
 
   static JsonRpcMessage? tryParse(String raw) {

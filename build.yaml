@@ -3,10 +3,18 @@ builders:
     import: "tool/builders.dart"
     builder_factories: ["webJsBuilder"]
     build_extensions:
-      { "web/main.dart": ["lib/src/web/assets/main.dart.js"] }
+      {
+        "web/main.dart": [
+          "lib/src/web/assets/main.dart.js",
+          "lib/src/web/assets/main_dart_js.dart",
+        ],
+      }
     auto_apply: root_package
     build_to: source
-    runs_before: ["embed|embed"]
+
+global_options:
+  source_gen|combining_builder:
+    runs_before: ["run_builder|web_js_builder"]
 
 targets:
   $default:

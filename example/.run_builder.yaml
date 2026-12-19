@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=../lib/src/config/run_builder.schema.json
 history: 5
 theme: auto
 port: 0

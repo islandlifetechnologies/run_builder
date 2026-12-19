@@ -20,4 +20,3 @@ repos:
         priority: 2
       - id: branch-version
         priority: 2
-

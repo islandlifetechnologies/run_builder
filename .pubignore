@@ -1,0 +1,35 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+pubspec.lock
+coverage/
+coverage_badge.svg
+test/.test_coverage.dart
+output/
+*.bak
+pubspec_overrides.yaml
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+.settings/
+.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/

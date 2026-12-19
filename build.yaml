@@ -1,16 +1,4 @@
 builders:
-  schema_builder:
-    import: "tool/builders.dart"
-    builder_factories: ["schemaBuilder"]
-    build_extensions:
-      {
-        "lib/src/config/schema_builder.dart":
-          ["lib/src/config/run_builder.schema.json"],
-      }
-    auto_apply: root_package
-    build_to: source
-    runs_before: ["embed|embed"]
-
   web_js_builder:
     import: "tool/builders.dart"
     builder_factories: ["webJsBuilder"]

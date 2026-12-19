@@ -1,11 +1,9 @@
 import 'package:file/file.dart';
 import 'package:io_ext/io_ext.dart';
-import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaon/yaon.dart';
 
 import 'config_template.dart';
-import 'embedded_schema.dart';
 import 'run_builder_config.dart';
 import 'runner_resolver.dart';
 import 'template_processor.dart';
@@ -21,8 +19,6 @@ class const LoadedConfig({
 
 /// Loads, validates, and optionally creates `.run_builder.yaml`.
 class const ConfigLoader() {
-  static final JsonSchema _schema = JsonSchema.create(runBuilderSchemaJson);
-
   /// Loads the config from [configPath] (relative to [workingDirectory]) or
   /// `<workingDirectory>/.run_builder.yaml`.
   LoadedConfig load({String? configPath, String? workingDirectory}) {
@@ -70,19 +66,6 @@ class const ConfigLoader() {
       );
     }
     final rawMap = _normalizeMap(parsed);
-
-    if (!createdExample && warning == null) {
-      final result = _schema.validate(rawMap);
-      if (!result.isValid) {
-        final lines = [
-          for (final err in result.errors)
-            '${err.instancePath}: ${err.message}',
-        ];
-        throw ConfigException(
-          'Schema validation failed for "$resolvedPath":\n${lines.join('\n')}',
-        );
-      }
-    }
 
     final processor = ConfigTemplateProcessor(workspaceRoot: configDir);
     final rawVars = rawMap['vars'] is Map

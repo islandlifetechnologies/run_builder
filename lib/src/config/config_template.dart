@@ -1,6 +1,5 @@
 /// Default `.run_builder.yaml` written when no config file exists yet.
 const defaultRunBuilderConfigYaml = '''
-# yaml-language-server: \$schema=https://raw.githubusercontent.com/islandlifetechnologies/run_builder/main/lib/src/config/run_builder.schema.json
 # run_builder configuration. See README for all options.
 history: 5
 theme: auto

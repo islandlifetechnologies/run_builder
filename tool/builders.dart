@@ -5,49 +5,9 @@ import 'package:build/build.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
-/// Builder factory for generating `lib/src/config/run_builder.schema.json`.
-Builder schemaBuilder(BuilderOptions options) => const SchemaGeneratorBuilder();
-
 /// Builder factory for compiling `web/main.dart` into
 /// `lib/src/web/assets/main.dart.js`.
 Builder webJsBuilder(BuilderOptions options) => const WebJsBuilder();
-
-/// Runs `tool/generate_schema.dart --stdout` so `run_builder.schema.json`
-/// stays synchronized with the `json_serializable` model schemas.
-class const SchemaGeneratorBuilder() implements Builder {
-  static const _inputPath = 'lib/src/config/schema_builder.dart';
-  static const _outputPath = 'lib/src/config/run_builder.schema.json';
-
-  @override
-  Map<String, List<String>> get buildExtensions => const {
-    _inputPath: [_outputPath],
-  };
-
-  @override
-  Future<void> build(BuildStep buildStep) async {
-    // Track all config model files as inputs so edits re-trigger generation.
-    await for (final asset in buildStep.findAssets(
-      Glob('lib/src/config/*.dart'),
-    )) {
-      await buildStep.canRead(asset);
-    }
-
-    final result = await Process.run('dart', const [
-      'run',
-      'tool/generate_schema.dart',
-      '--stdout',
-    ]);
-    if (result.exitCode != 0) {
-      throw StateError(
-        'Schema generation failed (exit ${result.exitCode}):\n'
-        '${result.stderr}',
-      );
-    }
-
-    final outputId = AssetId(buildStep.inputId.package, _outputPath);
-    await buildStep.writeAsString(outputId, result.stdout as String);
-  }
-}
 
 /// Compiles `web/main.dart` with `dart compile js` so `embed` always picks up
 /// the latest client bundle.

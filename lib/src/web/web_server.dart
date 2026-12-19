@@ -8,17 +8,20 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_web_socket/shelf_web_socket.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../engine/package_run_manager.dart';
+import '../engine/run_history.dart';
 import '../rpc/json_rpc.dart';
-import '../runner/build_runner_manager.dart';
 import 'app.dart';
 import 'embedded_assets.dart';
 import 'styles.dart';
 
 class RunBuilderWebServer({
   required final bool isDark,
-  required final BuildRunnerManager manager,
+  required final PackageRunManager manager,
   required final String workspaceRoot,
 }) {
+  static const _maxLinesPerStep = 2000;
+
   final Set<WebSocketChannel> _clients = {};
   HttpServer? _server;
   StreamSubscription<void>? _stateSub;
@@ -79,6 +82,9 @@ class RunBuilderWebServer({
         final rendered = await js.renderComponent(
           js.Document(
             body: RunBuilderApp(
+              initialAutorun: manager.autorun,
+              initialHistoryLimit: manager.historyLimit,
+              initialHotkeys: _hotkeyPayload(),
               initialLastChange: manager.lastStatusChange,
               initialPackages: manager.snapshots,
               isDark: isDark,
@@ -146,11 +152,47 @@ class RunBuilderWebServer({
           socket.sink.add(JsonRpcMessage.response(id, {'ok': true}));
         }
         unawaited(manager.refreshAll());
+      case 'runner.hotkey':
+        final key = msg.params?['key'] as String?;
+        if (key == null || key.length != 1) {
+          if (id != null) {
+            socket.sink.add(
+              JsonRpcMessage.errorResponse(
+                code: -32602,
+                id: id,
+                message: 'Missing or invalid "key" parameter.',
+              ),
+            );
+          }
+          return;
+        }
+        if (id != null) {
+          socket.sink.add(JsonRpcMessage.response(id, {'ok': true}));
+        }
+        unawaited(manager.triggerHotkey(key));
+      case 'runner.rerun':
+        final pkg = msg.params?['package'] as String?;
+        if (pkg == null || pkg.isEmpty) {
+          if (id != null) {
+            socket.sink.add(
+              JsonRpcMessage.errorResponse(
+                code: -32602,
+                id: id,
+                message: 'Missing "package" parameter.',
+              ),
+            );
+          }
+          return;
+        }
+        if (id != null) {
+          socket.sink.add(JsonRpcMessage.response(id, {'ok': true}));
+        }
+        unawaited(manager.rerunPackage(pkg));
       case 'runner.clean':
         if (id != null) {
           socket.sink.add(JsonRpcMessage.response(id, {'ok': true}));
         }
-        unawaited(manager.cleanAndRestartAll());
+        unawaited(manager.triggerHotkey('c'));
       default:
         if (id != null) {
           socket.sink.add(
@@ -164,12 +206,53 @@ class RunBuilderWebServer({
     }
   }
 
-  Map<String, dynamic> _statePayload() {
+  Map<String, List<Map<String, dynamic>>> _hotkeyPayload() {
     return {
-      'workspaceRoot': workspaceRoot,
-      'lastStatusChange': manager.lastStatusChange?.toIso8601String(),
-      'softQuitting': manager.isSoftQuitting,
-      'packages': manager.snapshots.map((s) => s.toJson()).toList(),
+      for (final entry in manager.hotkeyBindings.entries)
+        entry.key: [for (final b in entry.value) b.toJson()],
     };
+  }
+
+  Map<String, dynamic> _statePayload() {
+    final truncatedPackages = [
+      for (final pkg in manager.snapshots) _truncateSnapshot(pkg).toJson(),
+    ];
+    return {
+      'autorun': manager.autorun,
+      'history': manager.historyLimit,
+      'hotkeys': _hotkeyPayload(),
+      'lastStatusChange': manager.lastStatusChange?.toIso8601String(),
+      'packages': truncatedPackages,
+      'softQuitting': manager.isSoftQuitting,
+      'workspaceRoot': workspaceRoot,
+    };
+  }
+
+  PackageSnapshot _truncateSnapshot(PackageSnapshot pkg) {
+    final runs = [
+      for (final run in pkg.runs)
+        run.copyWith(
+          steps: [
+            for (final step in run.steps)
+              step.lines.length > _maxLinesPerStep
+                  ? step.copyWith(
+                      lines: step.lines.sublist(
+                        step.lines.length - _maxLinesPerStep,
+                      ),
+                    )
+                  : step,
+          ],
+        ),
+    ];
+    return PackageSnapshot(
+      currentRunId: pkg.currentRunId,
+      currentRunnerId: pkg.currentRunnerId,
+      elapsedMs: pkg.elapsedMs,
+      name: pkg.name,
+      path: pkg.path,
+      relativePath: pkg.relativePath,
+      runs: runs,
+      status: pkg.status,
+    );
   }
 }

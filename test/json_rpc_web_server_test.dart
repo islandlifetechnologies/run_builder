@@ -2,29 +2,51 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:run_builder/src/config/hotkey_data.dart';
+import 'package:run_builder/src/config/runner_data.dart';
+import 'package:run_builder/src/config/runner_type.dart';
+import 'package:run_builder/src/engine/package_run_manager.dart';
 import 'package:run_builder/src/rpc/json_rpc.dart';
-import 'package:run_builder/src/runner/build_runner_manager.dart';
+import 'package:run_builder/src/runners/runner.dart';
 import 'package:run_builder/src/web/web_server.dart';
 import 'package:run_builder/src/workspace/workspace_scanner.dart';
 import 'package:test/test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'runners/fake_process.dart';
+
 void main() {
   test('serves Jaspr HTML, embedded JS, and JSON-RPC over WebSocket', () async {
-    final manager = BuildRunnerManager(
-      packages: [
-        WorkspacePackage(
-          name: 'demo_pkg',
-          path: Directory.current.path,
-          relativePath: 'packages/demo_pkg',
-          usesBuildRunner: true,
-        ),
-      ],
+    final harness = FakeProcessHarness();
+    const pkg = WorkspacePackage(
+      name: 'demo_pkg',
+      path: '/ws/demo_pkg',
+      relativePath: 'packages/demo_pkg',
+      usesBuildRunner: true,
+    );
+    final manager = PackageRunManager(
+      autorun: false,
+      historyLimit: 5,
+      packages: const [pkg],
+      runnersByPackagePath: {
+        pkg.path: [
+          Runner.create(
+            const RunnerData(
+              hotkey: HotkeyData(key: 'c'),
+              id: 'clean',
+              runner: RunnerType.cleanBuild,
+            ),
+            packageDir: pkg.path,
+          ),
+        ],
+      },
+      startProcess: harness.start,
+      workspaceRoot: '/ws',
     );
     final server = RunBuilderWebServer(
       isDark: true,
       manager: manager,
-      workspaceRoot: Directory.current.path,
+      workspaceRoot: '/ws',
     );
 
     await server.start(preferredPort: 0);
@@ -80,9 +102,11 @@ void main() {
       await gotRpcResponse.future.timeout(const Duration(seconds: 5));
 
       final rpcResp = messages.firstWhere((m) => m.id == 42);
-      expect(rpcResp.result, isA<Map<String, dynamic>>());
       final resultMap = rpcResp.result! as Map<String, dynamic>;
       expect((resultMap['packages'] as List).length, 1);
+      expect(resultMap['history'], 5);
+      expect(resultMap['autorun'], isFalse);
+      expect((resultMap['hotkeys'] as Map).containsKey('c'), isTrue);
 
       await sub.cancel();
       await ws.sink.close();

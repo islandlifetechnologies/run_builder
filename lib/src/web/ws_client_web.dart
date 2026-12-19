@@ -2,17 +2,20 @@ import 'dart:async';
 
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../engine/run_history.dart';
 import '../rpc/json_rpc.dart';
-import '../runner/build_runner_state.dart';
 
 class WebSocketRpcClient({
   required final void Function(bool connected) onConnectionChanged,
-  required final void Function(
-    List<PackageRunnerSnapshot> packages,
-    DateTime? lastStatusChange,
-    bool softQuitting,
-    String workspaceRoot,
-  )
+  required final void Function({
+    required bool autorun,
+    required int historyLimit,
+    required Map<String, List<Map<String, dynamic>>> hotkeys,
+    required DateTime? lastStatusChange,
+    required List<PackageSnapshot> packages,
+    required bool softQuitting,
+    required String workspaceRoot,
+  })
   onStateUpdate,
 }) {
   WebSocketChannel? _channel;
@@ -71,9 +74,13 @@ class WebSocketRpcClient({
     _channel?.sink.close();
   }
 
-  void sendClean() {
+  void sendHotkey(String key) {
     _channel?.sink.add(
-      JsonRpcMessage.request(id: _nextId++, method: 'runner.clean'),
+      JsonRpcMessage.request(
+        id: _nextId++,
+        method: 'runner.hotkey',
+        params: {'key': key},
+      ),
     );
   }
 
@@ -83,19 +90,46 @@ class WebSocketRpcClient({
     );
   }
 
+  void sendRerun(String packageName) {
+    _channel?.sink.add(
+      JsonRpcMessage.request(
+        id: _nextId++,
+        method: 'runner.rerun',
+        params: {'package': packageName},
+      ),
+    );
+  }
+
   void _applyStatePayload(Map<String, dynamic> payload) {
     final rawPackages = payload['packages'] as List<dynamic>? ?? const [];
     final packages = rawPackages
         .whereType<Map<String, dynamic>>()
-        .map(PackageRunnerSnapshot.fromJson)
+        .map(PackageSnapshot.fromJson)
         .toList();
+    final rawHotkeys = payload['hotkeys'] as Map<String, dynamic>? ?? const {};
+    final hotkeys = <String, List<Map<String, dynamic>>>{
+      for (final entry in rawHotkeys.entries)
+        entry.key: (entry.value as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList(),
+    };
     final lastChangeStr = payload['lastStatusChange'] as String?;
     final lastChange = lastChangeStr != null
         ? DateTime.tryParse(lastChangeStr)
         : null;
     final softQuitting = payload['softQuitting'] as bool? ?? false;
     final workspaceRoot = payload['workspaceRoot'] as String? ?? '';
-    onStateUpdate(packages, lastChange, softQuitting, workspaceRoot);
+    final autorun = payload['autorun'] as bool? ?? true;
+    final historyLimit = payload['history'] as int? ?? 5;
+    onStateUpdate(
+      autorun: autorun,
+      historyLimit: historyLimit,
+      hotkeys: hotkeys,
+      lastStatusChange: lastChange,
+      packages: packages,
+      softQuitting: softQuitting,
+      workspaceRoot: workspaceRoot,
+    );
   }
 
   void _scheduleReconnect() {

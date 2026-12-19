@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:run_builder/src/config/package_config.dart';
 import 'package:run_builder/src/workspace/workspace_scanner.dart';
 import 'package:test/test.dart';
 
@@ -80,5 +81,49 @@ environment:
       (pkg) => pkg.name == 'pkg_without_br',
     );
     expect(second.usesBuildRunner, isFalse);
+  });
+
+  test('workspace option sorts first and works alongside root package', () {
+    final libDir = Directory(p.join(tempDir.path, 'lib'))..createSync();
+    File(p.join(libDir.path, 'main.dart')).writeAsStringSync('void main() {}');
+    File(p.join(tempDir.path, 'pubspec.yaml')).writeAsStringSync('''
+name: root_pkg
+workspace:
+  - packages/child
+''');
+    final childDir = Directory(p.join(tempDir.path, 'packages', 'child'))
+      ..createSync(recursive: true);
+    File(p.join(childDir.path, 'pubspec.yaml')).writeAsStringSync('''
+name: child
+''');
+
+    final info = scanner.resolve(
+      tempDir.path,
+      workspaceConfig: const PackageConfig(path: '.'),
+    );
+
+    expect(info.packages.map((p) => p.name).toList(), [
+      'workspace',
+      'root_pkg',
+      'child',
+    ]);
+    expect(info.packages.first.isWorkspace, isTrue);
+    expect(info.packages.first.path, p.normalize(p.absolute(tempDir.path)));
+    expect(info.packages.first.key, 'workspace');
+    expect(info.packages[1].isWorkspace, isFalse);
+    expect(info.packages[1].path, p.normalize(p.absolute(tempDir.path)));
+    expect(info.packages[1].key, p.normalize(p.absolute(tempDir.path)));
+  });
+
+  test('workspace option works even without pubspec.yaml', () {
+    final info = scanner.resolve(
+      tempDir.path,
+      workspaceConfig: const PackageConfig(path: '.'),
+    );
+
+    expect(info.packages, hasLength(1));
+    expect(info.packages.first.name, 'workspace');
+    expect(info.packages.first.path, p.normalize(p.absolute(tempDir.path)));
+    expect(info.packages.first.isWorkspace, isTrue);
   });
 }

@@ -167,7 +167,8 @@ body {
 
 .status-dot.status-running { background: var(--running); }
 .status-dot.status-complete { background: var(--complete); }
-.status-dot.status-error { background: var(--error); }
+.status-dot.status-error,
+.status-dot.status-fatal { background: var(--error); }
 
 .content-pane {
   flex: 1;
@@ -284,7 +285,8 @@ body {
   color: var(--complete);
 }
 
-.status-pill.status-error {
+.status-pill.status-error,
+.status-pill.status-fatal {
   background: rgba(239, 68, 68, 0.16);
   color: var(--error);
 }
@@ -329,5 +331,159 @@ body {
   word-break: break-word;
   overflow-y: auto;
   flex: 1;
+}
+
+.status-dot.status-success {
+  background: var(--complete);
+}
+
+.status-dot.status-idle {
+  background: var(--text-muted);
+}
+
+.status-pill.status-success {
+  background: rgba(34, 197, 94, 0.16);
+  color: var(--complete);
+}
+
+.status-pill.status-idle,
+.status-pill.status-pending,
+.status-pill.status-skipped {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-muted);
+}
+
+.package-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.package-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.package-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  cursor: pointer;
+  gap: 12px;
+}
+
+.package-card-header:hover {
+  background: var(--bg-hover);
+}
+
+.package-card-body {
+  padding: 0 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.run-section {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.run-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(148, 163, 184, 0.06);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.run-title {
+  flex: 1;
+  font-weight: 500;
+}
+
+.run-steps {
+  display: flex;
+  flex-direction: column;
+}
+
+.step-row {
+  border-top: 1px solid var(--border);
+}
+
+.step-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  cursor: pointer;
+  font-size: 0.84rem;
+}
+
+.step-header:hover {
+  background: var(--bg-hover);
+}
+
+.step-name {
+  font-weight: 600;
+}
+
+.step-type,
+.step-summary {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.step-summary {
+  flex: 1;
+}
+
+.chevron {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  width: 12px;
+}
+
+.collapse-btn {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.collapse-btn:hover {
+  background: var(--bg-hover);
+}
+
+.runner-badge {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--accent);
+}
+
+.empty-runs {
+  padding: 12px 0 4px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.log-line-stderr {
+  color: var(--error);
+}
+
+.log-line-info {
+  color: var(--text-muted);
 }
 ''';

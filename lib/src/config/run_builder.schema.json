@@ -1,0 +1,1337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "autorun": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+        }
+      ]
+    },
+    "history": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+        }
+      ]
+    },
+    "max-width": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": -1
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+        }
+      ]
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "properties": {
+              "exclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "path": {
+                "type": "string"
+              },
+              "runners": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/runnerRef"
+                }
+              },
+              "watch": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "$defs": {
+              "RunnerRef": {
+                "type": "object",
+                "properties": {}
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "port": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+        }
+      ]
+    },
+    "runners": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/runnerEntry"
+      }
+    },
+    "theme": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "auto",
+            "light",
+            "dark"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+        }
+      ]
+    },
+    "vars": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "workspace": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "exclude": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "runners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/runnerRef"
+              }
+            },
+            "watch": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [],
+          "$defs": {
+            "RunnerRef": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "runnerEntry": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "conflicts-with": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "analysis-options",
+                "build",
+                "changelog",
+                "clean-build",
+                "fix",
+                "format",
+                "license",
+                "lint",
+                "publish",
+                "pubspec-lock",
+                "shell",
+                "test"
+              ]
+            }
+          },
+          "enabled": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+              }
+            ]
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "hotkey": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+              }
+            ]
+          },
+          "on-error": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/runnerRef"
+            }
+          },
+          "retry": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+              }
+            ]
+          },
+          "runner": {
+            "type": "string",
+            "enum": [
+              "analysis-options",
+              "build",
+              "changelog",
+              "clean-build",
+              "fix",
+              "format",
+              "license",
+              "lint",
+              "publish",
+              "pubspec-lock",
+              "shell",
+              "test"
+            ]
+          },
+          "values": {
+            "type": "object"
+          },
+          "working-directory": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "runner"
+        ],
+        "$defs": {
+          "HotkeyData": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ]
+          },
+          "RunnerRef": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "analysis-options"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "build"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "changelog"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "clean-build"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "fix"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "license"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "publish"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "pubspec-lock"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "shell"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "env": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "default": {}
+                    },
+                    "include-parent-environment": {
+                      "oneOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                        }
+                      ]
+                    },
+                    "run-in-shell": {
+                      "oneOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "command"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "format"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "exclude-paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": [
+                        "bin",
+                        "lib",
+                        "test",
+                        "integration_test",
+                        "tool"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "lint"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "fail-level": {
+                      "oneOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "info",
+                            "warning",
+                            "error",
+                            "none"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                        }
+                      ]
+                    },
+                    "paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "runner": {
+                  "const": "test"
+                }
+              },
+              "required": [
+                "runner"
+              ]
+            },
+            "then": {
+              "properties": {
+                "values": {
+                  "type": "object",
+                  "properties": {
+                    "args": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "exclude-paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "default": []
+                    },
+                    "flutter": {
+                      "oneOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "string",
+                          "const": "auto"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                        }
+                      ]
+                    },
+                    "paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "runnerRef": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "conflicts-with": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "analysis-options",
+                    "build",
+                    "changelog",
+                    "clean-build",
+                    "fix",
+                    "format",
+                    "license",
+                    "lint",
+                    "publish",
+                    "pubspec-lock",
+                    "shell",
+                    "test"
+                  ]
+                }
+              },
+              "enabled": {
+                "oneOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                  }
+                ]
+              },
+              "exclude": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              },
+              "hotkey": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "include": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "default": {
+                "oneOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                  }
+                ]
+              },
+              "on-error": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/runnerRef"
+                }
+              },
+              "retry": {
+                "oneOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                  }
+                ]
+              },
+              "runner": {
+                "type": "string",
+                "enum": [
+                  "analysis-options",
+                  "build",
+                  "changelog",
+                  "clean-build",
+                  "fix",
+                  "format",
+                  "license",
+                  "lint",
+                  "publish",
+                  "pubspec-lock",
+                  "shell",
+                  "test"
+                ]
+              },
+              "values": {
+                "type": "object"
+              },
+              "working-directory": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "runner"
+            ],
+            "$defs": {
+              "HotkeyData": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "key"
+                ]
+              },
+              "RunnerRef": {
+                "type": "object",
+                "properties": {}
+              }
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "analysis-options"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "build"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "changelog"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "clean-build"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "fix"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "license"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "publish"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "pubspec-lock"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "shell"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "command": {
+                          "type": "string"
+                        },
+                        "env": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "default": {}
+                        },
+                        "include-parent-environment": {
+                          "oneOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                            }
+                          ]
+                        },
+                        "run-in-shell": {
+                          "oneOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "command"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "format"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "exclude-paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": [
+                            "bin",
+                            "lib",
+                            "test",
+                            "integration_test",
+                            "tool"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "lint"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "fail-level": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "info",
+                                "warning",
+                                "error",
+                                "none"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                            }
+                          ]
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "runner": {
+                      "const": "test"
+                    }
+                  },
+                  "required": [
+                    "runner"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "values": {
+                      "type": "object",
+                      "properties": {
+                        "args": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "exclude-paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "default": []
+                        },
+                        "flutter": {
+                          "oneOf": [
+                            {
+                              "type": "boolean"
+                            },
+                            {
+                              "type": "string",
+                              "const": "auto"
+                            },
+                            {
+                              "type": "string",
+                              "pattern": "^\\s*\\$\\{.*\\}\\s*$"
+                            }
+                          ]
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "title": "run_builder configuration (.run_builder.yaml)"
+}

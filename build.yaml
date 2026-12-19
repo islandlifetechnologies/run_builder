@@ -1,0 +1,38 @@
+builders:
+  schema_builder:
+    import: "tool/builders.dart"
+    builder_factories: ["schemaBuilder"]
+    build_extensions:
+      {
+        "lib/src/config/schema_builder.dart":
+          ["lib/src/config/run_builder.schema.json"],
+      }
+    auto_apply: root_package
+    build_to: source
+    runs_before: ["embed|embed"]
+
+  web_js_builder:
+    import: "tool/builders.dart"
+    builder_factories: ["webJsBuilder"]
+    build_extensions:
+      { "web/main.dart": ["lib/src/web/assets/main.dart.js"] }
+    auto_apply: root_package
+    build_to: source
+    runs_before: ["embed|embed"]
+
+targets:
+  $default:
+    sources:
+      include:
+        - $package$
+        - $lib$
+        - bin/**
+        - lib/**
+        - tool/**
+        - web/**
+        - pubspec.yaml
+    builders:
+      json_serializable:
+        options:
+          explicit_to_json: true
+          create_json_schema: true

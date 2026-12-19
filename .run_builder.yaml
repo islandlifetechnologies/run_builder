@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=lib/src/config/run_builder.schema.json
+history: 5
+theme: auto
+autorun: true
+
+runners:
+  - build:
+      runner: build
+      default: true
+  - format:
+      runner: format
+      default: true
+      retry: true
+  - lint:
+      runner: lint
+      default: true
+      on-error:
+        - fix
+        - ilt_fix
+  - test:
+      runner: test
+      default: true
+  - license:
+      runner: license
+      default: true
+  - changelog:
+      runner: changelog
+      default: true
+  - pubspec_lock:
+      runner: pubspec-lock
+      default: true
+  - clean:
+      runner: clean-build
+      default: true
+      hotkey: c
+  - fix:
+      runner: fix
+      default: true
+      hotkey: f
+  - ilt_fix:
+      runner: shell
+      default: true
+      hotkey: f
+      values:
+        command: dart run ilt_lints:fix

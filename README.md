@@ -1,0 +1,316 @@
+# run_builder
+
+A config-driven CLI and web dashboard for running Dart/Flutter build, format, lint, test, clean, and custom shell pipelines across one or more packages with live file watching and hotkeys.
+
+**Table of Contents**
+
+<!-- markup:toc /-->
+<!-- markup:output -->
+
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [CLI Options](#cli-options)
+- [Configuration Reference .run_builder.yaml](#configuration-reference-run_builderyaml)
+  - [Top-Level Keys](#top-level-keys)
+  - [Package Resolution](#package-resolution)
+  - [Runner Common Options](#runner-common-options)
+  - [Templates template_expressions](#templates-template_expressions)
+- [Built-in Runners](#built-in-runners)
+  - [build BuildRunner](#build-buildrunner)
+  - [clean-build CleanBuildRunner](#clean-build-cleanbuildrunner)
+  - [fix FixRunner](#fix-fixrunner)
+  - [shell ShellRunner](#shell-shellrunner)
+  - [format FormatRunner](#format-formatrunner)
+  - [lint LintRunner](#lint-lintrunner)
+  - [test TestRunner](#test-testrunner)
+  - [analysis-options AnalysisOptionsRunner](#analysis-options-analysisoptionsrunner)
+  - [changelog ChangelogRunner](#changelog-changelogrunner)
+  - [license LicenseRunner](#license-licenserunner)
+  - [publish PublishRunner](#publish-publishrunner)
+  - [pubspec-lock PubspecLockRunner](#pubspec-lock-pubspeclockrunner)
+- [Hotkeys](#hotkeys)
+- [File Watching](#file-watching)
+- [Development](#development)
+<!-- /markup:output -->
+
+---
+
+## Installation
+
+```bash
+dart pub global activate run_builder
+```
+
+Or run from source:
+
+```bash
+dart run bin/run_builder.dart
+```
+
+## Quick Start
+
+Run `run_builder` inside a Dart/Flutter package or workspace:
+
+```bash
+run_builder
+```
+
+If `.run_builder.yaml` does not exist in the current directory, `run_builder` creates a default one with:
+
+- Auto-detected packages (current package, workspace packages, or both)
+- Default runners in order: `build`, `format`, `lint`, `test`, `license`, `changelog`, `pubspec_lock` (`pubspec-lock`), `clean` (`clean-build`, bound to hotkey `c`), and `fix` (`fix`, bound to hotkey `f`)
+
+## CLI Options
+
+| Flag                         | Description                                                           |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `-h`, `--help`               | Show usage information and exit.                                      |
+| `-v`, `--version`            | Show the version and exit.                                            |
+| `-c`, `--config <path>`      | Path to an alternate config file (defaults to `./.run_builder.yaml`). |
+| `--autorun` / `--no-autorun` | Override the config `autorun` setting.                                |
+| `-e`, `--exit`               | Run all runners once and exit after completion.                       |
+
+All other settings (`theme`, `port`, `max-width`, `history`, `packages`, `runners`) live in `.run_builder.yaml`.
+
+## Configuration Reference (`.run_builder.yaml`)
+
+### Top-Level Keys
+
+| Key         | Type                    | Default | Description                                                                                                                    |
+| ----------- | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `history`   | `int`                   | `5`     | Maximum number of runs retained per package.                                                                                   |
+| `theme`     | `auto \| light \| dark` | `auto`  | Console and web UI theme.                                                                                                      |
+| `port`      | `int`                   | `0`     | Web server port (`0` picks an available port).                                                                                 |
+| `max-width` | `int`                   | `-1`    | Console dashboard max width (`-1` for unconstrained).                                                                          |
+| `autorun`   | `bool`                  | `true`  | Run all packages at launch (`true`), or start idle until a file changes, hotkey is pressed, or Refresh is triggered (`false`). |
+| `vars`      | `map`                   | `{}`    | Named variables reusable via `${vars.<name>}`.                                                                                 |
+| `packages`  | `list`                  | _auto_  | Packages to manage (strings or maps). Omit to auto-detect from `pubspec.yaml`.                                                 |
+| `runners`   | `list`                  | `[]`    | Ordered list of single-key runner definitions.                                                                                 |
+
+### Package Resolution
+
+When `packages` is omitted:
+
+1. If the directory has Dart code (`lib`, `bin`, `test`, `tool`, or `integration_test` with `.dart` files) and no `workspace:` in `pubspec.yaml`, only `.` is used.
+2. If `pubspec.yaml` defines `workspace:` and has no root code, all workspace packages are used.
+3. If it has both root code and `workspace:`, `.` plus all workspace packages are used.
+
+Each entry in `packages` can be a path string or a map:
+
+```yaml
+packages:
+  - .
+  - path: packages/core
+    watch: ["lib/**", "test/**"]
+    exclude: ["**/*.g.dart"]
+    runners:
+      - build
+      - custom_lint:
+          runner: lint
+          values:
+            fail-level: warning
+```
+
+- `runners`: Ordered list of runner id strings (referencing top-level `runners`, including `default: false` ones) or inline single-key runner maps. When omitted, all top-level runners with `default: true` execute in order.
+
+### Runner Common Options
+
+Each entry in `runners` is a single-key map `{ <id>: { ... } }`:
+
+| Key                 | Type            | Default     | Description                                                                                                                                                |
+| ------------------- | --------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runner`            | `string`        | _required_  | Code identifier (`analysis-options`, `build`, `changelog`, `clean-build`, `fix`, `format`, `license`, `lint`, `publish`, `pubspec-lock`, `shell`, `test`). |
+| `default`           | `bool`          | `true`      | Whether this runner is enabled by default for packages without a custom `runners` list.                                                                    |
+| `enabled`           | `bool`          | `true`      | Whether this runner is enabled (supports templates, e.g. `"${platform != 'windows'}"`).                                                                    |
+| `working-directory` | `string`        | package dir | Working directory for execution and `include`/`exclude` globs (relative paths resolve against the package directory).                                      |
+| `include`           | `list<string>`  | _all_       | Globs (relative to `working-directory`) that trigger this runner on file change.                                                                           |
+| `exclude`           | `list<string>`  | `[]`        | Globs (relative to `working-directory`) excluded from triggering this runner.                                                                              |
+| `conflicts-with`    | `list<string>`  | _per-type_  | Runner code identifiers (`runner:` keys) that cannot run in the same sweep. Replaces the type's default when set.                                          |
+| `hotkey`            | `string \| map` | `null`      | Single-character key (`c`) or `{key: c, description: 'Clean & Build'}`.                                                                                    |
+| `values`            | `map`           | `{}`        | Runner-specific options.                                                                                                                                   |
+
+### Templates (`template_expressions`)
+
+Strings in `working-directory`, `include`, `exclude`, `watch`, `hotkey`, `values`, and top-level scalar options support standard `template_expressions` (`${...}`):
+
+- `${package}`: Absolute path to the current package directory.
+- `${workspace}`: Absolute path to the config file's directory.
+- `${platform}`: Current OS key (`linux`, `macos`, `windows`, or `unknown`).
+- `${vars.<name>}`: Value from top-level `vars`.
+- `${env.<VAR>}`: Environment variable.
+
+For example, to disable a runner on Windows only:
+
+```yaml
+- unix_only:
+    runner: shell
+    enabled: "${platform != 'windows'}"
+    values:
+      command: echo "Running on ${platform}"
+```
+
+## Built-in Runners
+
+### `build` (`BuildRunner`)
+
+Runs `dart run build_runner build`.
+
+- **Availability:** Skips with success if the package does not depend on `build_runner`.
+- **Default hotkey description:** `Build`
+- **Default `conflicts-with`:** `[clean-build]`
+- **Options (`values`):**
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `build_runner build`.
+
+```yaml
+- build:
+    runner: build
+    values:
+      args: ["--verbose"]
+```
+
+### `clean-build` (`CleanBuildRunner`)
+
+Runs `dart run build_runner clean` followed by `dart run build_runner build`.
+
+- **Availability:** Skips with success if the package does not depend on `build_runner`. Stops if `clean` fails.
+- **Default hotkey description:** `Clean & Build`
+- **Default `conflicts-with`:** `[build]`
+- **Options (`values`):**
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `build_runner build`.
+
+```yaml
+- clean:
+    runner: clean-build
+    hotkey: c
+```
+
+### `fix` (`FixRunner`)
+
+Runs `dart fix --apply`.
+
+- **Availability:** Always available.
+- **Default hotkey description:** `Fix` (default config binds hotkey `f`).
+- **Options (`values`):**
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart fix --apply`.
+
+```yaml
+- fix:
+    runner: fix
+    hotkey: f
+```
+
+### `shell` (`ShellRunner`)
+
+Runs an arbitrary CLI command.
+
+- **Availability:** Always available.
+- **Default hotkey description:** `Run: <command>`
+- **Options (`values`):**
+  - `command` (`string`, _required_): Command to run (executed via `/bin/sh -c` or `cmd /c` unless `args` is set).
+  - `args` (`list<string>`, optional): When set, executes `command` directly with these arguments (no shell).
+  - `env` (`map<string, string>`, default `{}`): Additional environment variables.
+  - `include-parent-environment` (`bool`, default `true`): Whether to inherit the parent process environment (matches `Process.start`).
+  - `run-in-shell` (`bool`, default `false`): Whether to pass `runInShell: true` to `Process.start`.
+
+```yaml
+- codegen:
+    runner: shell
+    working-directory: "${package}/tool"
+    values:
+      command: dart run tool/gen.dart
+```
+
+### `format` (`FormatRunner`)
+
+Runs `dart format --set-exit-if-changed` on existing paths. Fails with exit code 1 if any file needs formatting.
+
+- **Availability:** Skips with success if none of the configured paths exist.
+- **Default hotkey description:** `Format`
+- **Options (`values`):**
+  - `paths` (`list<string>`, default `['bin', 'lib', 'test', 'integration_test', 'tool']`): Paths to check.
+  - `exclude-paths` (`list<string>`, default `[]`): Paths removed from `paths`.
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart format`.
+
+### `lint` (`LintRunner`)
+
+Runs `dart analyze`.
+
+- **Availability:** Always available.
+- **Default hotkey description:** `Lint`
+- **Options (`values`):**
+  - `fail-level` (`info | warning | error | none`, default `info`): Minimum severity that fails the step (`--fatal-infos`, `--fatal-warnings`, `--no-fatal-warnings`, or ignore all).
+  - `paths` (`list<string>`, optional): Specific paths to analyze.
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart analyze`.
+
+### `test` (`TestRunner`)
+
+Runs `flutter test` if the package depends on `flutter`, otherwise `dart test`.
+
+- **Availability:** Skips with success if no matching test directories exist.
+- **Default hotkey description:** `Test`
+- **Options (`values`):**
+  - `paths` (`list<string>`, default `['test']` for Dart or `['test', 'integration_test']` for Flutter).
+  - `exclude-paths` (`list<string>`, default `[]`): Paths removed from `paths`.
+  - `flutter` (`bool | 'auto'`, default `'auto'`): Override Flutter vs Dart detection.
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `test`.
+
+### `analysis-options` (`AnalysisOptionsRunner`)
+
+Verifies that `analysis_options.yaml` exists in the working directory.
+
+- **Availability:** Always available.
+- **Default hotkey description:** `Analysis Options`
+
+### `changelog` (`ChangelogRunner`)
+
+Verifies that the `pubspec.yaml` version appears in a Markdown header in `CHANGELOG.md` (e.g. `# 1.0.0`, `## 1.0.0`, `# v1.0.0`, `## 1.0.0 Oct 3rd`).
+
+- **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
+- **Default hotkey description:** `Changelog`
+
+### `license` (`LicenseRunner`)
+
+Verifies that a `LICENSE` file exists.
+
+- **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
+- **Default hotkey description:** `License`
+
+### `publish` (`PublishRunner`)
+
+Runs `dart pub publish --dry-run`.
+
+- **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
+- **Default hotkey description:** `Publish`
+- **Options (`values`):**
+  - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart pub publish --dry-run`.
+
+### `pubspec-lock` (`PubspecLockRunner`)
+
+Passes if `pubspec.lock` is `.gitignored`, `publish_to: none` is set in `pubspec.yaml`, or no dependency in `pubspec.lock` uses `source: path`.
+
+- **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
+- **Default hotkey description:** `Pubspec Lock`
+
+## Hotkeys
+
+- Runners with a `hotkey` are excluded from normal sweeps and run only when their key is pressed.
+- Multiple runners across one or more packages can share the same key.
+- If all hotkey runners for a package succeed, its normal runners automatically re-run.
+- Built-in keys are `r` (Refresh), `q` (Soft Quit), and `Q` (Force Quit). A runner hotkey may override `q`, `Q`, or `r` (`Ctrl+C` always force-quits).
+
+## File Watching
+
+- Each package watches its directory independently; changes only re-run that package.
+- Default `watch`: `**` (excluding `packages/**` if a `packages/` folder exists).
+- `exclude` always takes priority over `watch`.
+- Built-in ignores always apply: any file or directory starting with `.` (including `.git`, `.github`, `.dart_tool`), `build/`, and generated Dart suffixes (`.g.dart`, `.freezed.dart`, etc.).
+
+## Development
+
+```bash
+# Run tests
+dart test
+
+# Regenerate json_serializable models, JSON schema, web client JS, and embedded assets
+dart run build_runner build
+```

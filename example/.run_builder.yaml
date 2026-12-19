@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=../lib/src/config/run_builder.schema.json
+history: 5
+theme: auto
+port: 0
+max-width: 120
+autorun: true
+
+vars:
+  lint_level: info
+
+packages:
+  - .
+  - path: packages/example_pkg
+    watch: ['lib/**', 'test/**']
+    exclude: ['**/*.g.dart']
+    runners:
+      - build
+      - format
+      - lint
+      - test
+      - custom_echo:
+          runner: shell
+          working-directory: '${package}'
+          values:
+            command: echo "Built ${package}"
+
+runners:
+  - build:
+      runner: build
+      default: true
+      exclude: ['**/*.md']
+  - format:
+      runner: format
+      default: true
+  - lint:
+      runner: lint
+      default: true
+      values:
+        fail-level: '${vars.lint_level}'
+  - test:
+      runner: test
+      default: true
+  - license:
+      runner: license
+      default: true
+  - changelog:
+      runner: changelog
+      default: true
+  - pubspec_lock:
+      runner: pubspec-lock
+      default: true
+  - clean:
+      runner: clean-build
+      default: true
+      hotkey:
+        key: c
+        description: Clean & Rebuild
+  - fix:
+      runner: fix
+      default: true
+      hotkey: f
+  - unix_only:
+      runner: shell
+      default: true
+      enabled: "${platform != 'windows'}"
+      values:
+        command: echo "Running on ${platform}"

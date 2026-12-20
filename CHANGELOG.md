@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.0
+
+- Check for updates on startup and notifies user if an update exists.
+- Added `pubspec_dependency_sort` runner to sort pubspec dependencies and set it as a default fix for the `lint` runner.
+- Updated to support a new `exit-only` flag for all runners. These runners will only execute if `run_builder` is started with the `--exit` flag to enable `run_builder` to perform one off validation in things like GitHub Action and pre-commit pipelines that you don't want to run on every file change.
+- Updated so when running with the `--exit` flag the output shows all the output from each step rather than just an end of run summary.
+
 ## 2.0.0
 
 - Complete rewrite and rebuild of the tool to be a generalized runner rather than only a build_runner.

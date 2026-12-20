@@ -173,9 +173,47 @@ class const PublishOptions({final List<String> args = const []}) {
   Map<String, dynamic> toJson() => _$PublishOptionsToJson(this);
 }
 
+/// Typed `values` options for `PubspecDependencyAnyRunner`.
+@JsonSerializable(createJsonSchema: true, explicitToJson: true)
+class const PubspecDependencyAnyOptions() {
+  factory PubspecDependencyAnyOptions.fromJson(Map<String, dynamic> json) =>
+      _$PubspecDependencyAnyOptionsFromJson(json);
+
+  static const jsonSchema = _$PubspecDependencyAnyOptionsJsonSchema;
+
+  Map<String, dynamic> toJson() => _$PubspecDependencyAnyOptionsToJson(this);
+}
+
+/// Typed `values` options for `PubspecDependencyAnyFixRunner`.
+@JsonSerializable(createJsonSchema: true, explicitToJson: true)
+class const PubspecDependencyAnyFixOptions({
+  @JsonKey(name: 'pub-token-name') final String? pubTokenName,
+}) {
+  factory PubspecDependencyAnyFixOptions.fromJson(Map<String, dynamic> json) =>
+      _$PubspecDependencyAnyFixOptionsFromJson(json);
+
+  static const jsonSchema = _$PubspecDependencyAnyFixOptionsJsonSchema;
+
+  Map<String, dynamic> toJson() => _$PubspecDependencyAnyFixOptionsToJson(this);
+}
+
+/// Typed `values` options for `PubspecDependencySortRunner`.
+@JsonSerializable(createJsonSchema: true, explicitToJson: true)
+class const PubspecDependencySortOptions() {
+  factory PubspecDependencySortOptions.fromJson(Map<String, dynamic> json) =>
+      _$PubspecDependencySortOptionsFromJson(json);
+
+  static const jsonSchema = _$PubspecDependencySortOptionsJsonSchema;
+
+  Map<String, dynamic> toJson() => _$PubspecDependencySortOptionsToJson(this);
+}
+
 /// Typed `values` options for `PubspecLockRunner`.
 @JsonSerializable(createJsonSchema: true, explicitToJson: true)
-class const PubspecLockOptions() {
+class const PubspecLockOptions({
+  final bool gitignore = true,
+  @JsonKey(name: 'scan-source') final bool scanSource = true,
+}) {
   factory PubspecLockOptions.fromJson(Map<String, dynamic> json) =>
       _$PubspecLockOptionsFromJson(json);
 

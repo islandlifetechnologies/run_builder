@@ -12,6 +12,7 @@ class const RunnerData({
   @JsonKey(name: 'conflicts-with') final List<RunnerType>? conflictsWith,
   final Object enabled = true,
   final List<String> exclude = const [],
+  @JsonKey(name: 'exit-only') final bool? exitOnly,
   @HotkeyDataConverter() final HotkeyData? hotkey,
   required final String id,
   final List<String>? include,

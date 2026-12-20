@@ -15,25 +15,49 @@ runners:
       default: true
       on-error:
         - fix
+        - pubspec_dependency_sort
         - ilt_fix
   - test:
       runner: test
       default: true
+  - any_dependency:
+      runner: pubspec-dependency-any
+      default: true
+      on-error:
+        - any_dependency_fix
   - license:
       runner: license
       default: true
+      exit-only: true
   - changelog:
       runner: changelog
       default: true
+      exit-only: true
   - pubspec_lock:
       runner: pubspec-lock
       default: true
+      exit-only: true
+  - publish:
+      runner: publish
+      default: true
+      exit-only: true
+      values:
+        args:
+          - --ignore-warnings
   - clean:
       runner: clean-build
       default: true
       hotkey: c
   - fix:
       runner: fix
+      default: true
+      hotkey: f
+  - pubspec_dependency_sort:
+      runner: pubspec-dependency-sort
+      default: true
+      hotkey: f
+  - any_dependency_fix:
+      runner: pubspec-dependency-any-fix
       default: true
       hotkey: f
   - ilt_fix:

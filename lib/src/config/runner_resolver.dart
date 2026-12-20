@@ -290,6 +290,7 @@ class const RunnerResolver() {
       conflictsWith: runner.conflictsWith,
       enabled: enabled,
       exclude: exclude,
+      exitOnly: runner.exitOnly,
       hotkey: hotkey,
       id: runner.id,
       include: include,
@@ -323,6 +324,12 @@ class const RunnerResolver() {
           LicenseOptions.fromJson(values);
         case RunnerType.publish:
           PublishOptions.fromJson(values);
+        case RunnerType.pubspecDependencyAny:
+          PubspecDependencyAnyOptions.fromJson(values);
+        case RunnerType.pubspecDependencyAnyFix:
+          PubspecDependencyAnyFixOptions.fromJson(values);
+        case RunnerType.pubspecDependencySort:
+          PubspecDependencySortOptions.fromJson(values);
         case RunnerType.pubspecLock:
           PubspecLockOptions.fromJson(values);
         case RunnerType.shell:

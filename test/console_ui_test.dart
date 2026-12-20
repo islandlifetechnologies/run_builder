@@ -843,5 +843,57 @@ void main() {
         manager.dispose();
       },
     );
+
+    testWidgets(
+      'displays right-aligned <Update Available> in header when updateAvailable is true',
+      (tester) async {
+        final harness = FakeProcessHarness();
+        harness.enqueue((_) => FakeProcess(exitCode: 0));
+
+        const pkg = WorkspacePackage(
+          name: 'pkg_a',
+          path: '/ws/pkg_a',
+          relativePath: 'pkg_a',
+          usesBuildRunner: false,
+        );
+
+        final manager = PackageRunManager(
+          packages: const [pkg],
+          runnersByPackagePath: {
+            pkg.path: [
+              Runner.create(
+                const RunnerData(id: 'lint', runner: RunnerType.lint),
+                packageDir: pkg.path,
+              ),
+            ],
+          },
+          startProcess: harness.start,
+          workspaceRoot: '/ws',
+        );
+        await manager.startAll(watch: false);
+
+        await tester.pumpWidget(
+          RunnerDashboardScreen(
+            manager: manager,
+            serverUrl: 'http://localhost:1234',
+            updateAvailable: false,
+            workspaceRoot: '/ws',
+          ),
+        );
+        expect(tester.hasText('<Update Available>'), isFalse);
+
+        await tester.pumpWidget(
+          RunnerDashboardScreen(
+            manager: manager,
+            serverUrl: 'http://localhost:1234',
+            updateAvailable: true,
+            workspaceRoot: '/ws',
+          ),
+        );
+        expect(tester.hasText('<Update Available>'), isTrue);
+
+        manager.dispose();
+      },
+    );
   });
 }

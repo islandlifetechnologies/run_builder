@@ -1,1 +1,5 @@
 include: package:ilt_lints/lints.yaml
+
+analyzer:
+  exclude:
+    - lib/**/pubspec.g.dart

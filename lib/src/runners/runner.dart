@@ -15,6 +15,9 @@ import 'license_runner.dart';
 import 'lint_runner.dart';
 import 'process_support.dart';
 import 'publish_runner.dart';
+import 'pubspec_dependency_any_fix_runner.dart';
+import 'pubspec_dependency_any_runner.dart';
+import 'pubspec_dependency_sort_runner.dart';
 import 'pubspec_lock_runner.dart';
 import 'shell_runner.dart';
 import 'test_runner.dart';
@@ -43,6 +46,7 @@ abstract class Runner(
   List<RunnerType>? conflictsWith,
   final bool enabled = true,
   final List<String> exclude = const [],
+  bool? exitOnly,
   final HotkeyData? hotkey,
   required final String id,
   final List<String>? include,
@@ -51,6 +55,7 @@ abstract class Runner(
 }) {
   this
     : conflictsWith = conflictsWith ?? type.defaultConflictsWith,
+      _exitOnly = exitOnly ?? type.defaultExitOnly,
       _includeGlobs = [
         for (final pattern in include ?? const <String>[])
           Glob(_normalizeGlob(pattern)),
@@ -63,6 +68,7 @@ abstract class Runner(
 
   final List<Glob> _excludeGlobs;
   final List<Glob> _includeGlobs;
+  bool _exitOnly;
   List<Runner>? _onError;
   var _retry = 0;
 
@@ -103,6 +109,19 @@ abstract class Runner(
         workingDirectory: resolvedDir,
       ),
       RunnerType.publish => PublishRunner.builder(
+        data: data,
+        workingDirectory: resolvedDir,
+      ),
+      RunnerType.pubspecDependencyAny => PubspecDependencyAnyRunner.builder(
+        data: data,
+        workingDirectory: resolvedDir,
+      ),
+      RunnerType.pubspecDependencyAnyFix =>
+        PubspecDependencyAnyFixRunner.builder(
+          data: data,
+          workingDirectory: resolvedDir,
+        ),
+      RunnerType.pubspecDependencySort => PubspecDependencySortRunner.builder(
         data: data,
         workingDirectory: resolvedDir,
       ),
@@ -147,6 +166,7 @@ abstract class Runner(
     }
 
     return runner
+      .._exitOnly = data.exitOnly ?? runner.type.defaultExitOnly
       .._onError = onErrorRunners
       .._retry = parseRetry(data.retry);
   }
@@ -199,6 +219,10 @@ abstract class Runner(
   /// Effective description shown in the UI hotkey bar and web UI.
   String get effectiveHotkeyDescription =>
       hotkey?.description ?? defaultHotkeyDescription;
+
+  /// Whether this runner only executes when `run_builder` is started with
+  /// `--exit`.
+  bool get exitOnly => _exitOnly;
 
   /// Optional list of runners to execute when this runner fails.
   List<Runner>? get onError => _onError;

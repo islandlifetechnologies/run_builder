@@ -3,10 +3,8 @@
 A config-driven CLI and web dashboard for running Dart/Flutter build, format, lint, test, clean, and custom shell pipelines across one or more packages with live file watching and hotkeys.
 
 **Table of Contents**
-
 <!-- markup:toc /-->
 <!-- markup:output -->
-
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [CLI Options](#cli-options)
@@ -16,18 +14,21 @@ A config-driven CLI and web dashboard for running Dart/Flutter build, format, li
   - [Runner Common Options](#runner-common-options)
   - [Templates template_expressions](#templates-template_expressions)
 - [Built-in Runners](#built-in-runners)
-  - [build BuildRunner](#build-buildrunner)
-  - [clean-build CleanBuildRunner](#clean-build-cleanbuildrunner)
-  - [fix FixRunner](#fix-fixrunner)
-  - [shell ShellRunner](#shell-shellrunner)
-  - [format FormatRunner](#format-formatrunner)
-  - [lint LintRunner](#lint-lintrunner)
-  - [test TestRunner](#test-testrunner)
-  - [analysis-options AnalysisOptionsRunner](#analysis-options-analysisoptionsrunner)
-  - [changelog ChangelogRunner](#changelog-changelogrunner)
-  - [license LicenseRunner](#license-licenserunner)
-  - [publish PublishRunner](#publish-publishrunner)
-  - [pubspec-lock PubspecLockRunner](#pubspec-lock-pubspeclockrunner)
+  - [build](#build)
+  - [clean-build](#clean-build)
+  - [fix](#fix)
+  - [shell](#shell)
+  - [format](#format)
+  - [lint](#lint)
+  - [test](#test)
+  - [analysis-options](#analysis-options)
+  - [changelog](#changelog)
+  - [license](#license)
+  - [publish](#publish)
+  - [pubspec-dependency-any](#pubspec-dependency-any)
+  - [pubspec-dependency-any-fix](#pubspec-dependency-any-fix)
+  - [pubspec-dependency-sort](#pubspec-dependency-sort)
+  - [pubspec-lock](#pubspec-lock)
 - [Hotkeys](#hotkeys)
 - [File Watching](#file-watching)
 - [Development](#development)
@@ -119,9 +120,10 @@ Each entry in `runners` is a single-key map `{ <id>: { ... } }`:
 
 | Key                 | Type            | Default     | Description                                                                                                                                                |
 | ------------------- | --------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runner`            | `string`        | _required_  | Code identifier (`analysis-options`, `build`, `changelog`, `clean-build`, `fix`, `format`, `license`, `lint`, `publish`, `pubspec-lock`, `shell`, `test`). |
+| `runner`            | `string`        | _required_  | Code identifier (`analysis-options`, `build`, `changelog`, `clean-build`, `fix`, `format`, `license`, `lint`, `publish`, `pubspec-dependency-any`, `pubspec-dependency-any-fix`, `pubspec-dependency-sort`, `pubspec-lock`, `shell`, `test`). |
 | `default`           | `bool`          | `true`      | Whether this runner is enabled by default for packages without a custom `runners` list.                                                                    |
 | `enabled`           | `bool`          | `true`      | Whether this runner is enabled (supports templates, e.g. `"${platform != 'windows'}"`).                                                                    |
+| `exit-only`         | `bool`          | _per-type_  | Whether this runner only runs in `-e` / `--exit` mode (`true` by default for `changelog`, `license`, and `pubspec-lock`; `false` for all other runners).   |
 | `working-directory` | `string`        | package dir | Working directory for execution and `include`/`exclude` globs (relative paths resolve against the package directory).                                      |
 | `include`           | `list<string>`  | _all_       | Globs (relative to `working-directory`) that trigger this runner on file change.                                                                           |
 | `exclude`           | `list<string>`  | `[]`        | Globs (relative to `working-directory`) excluded from triggering this runner.                                                                              |
@@ -151,7 +153,9 @@ For example, to disable a runner on Windows only:
 
 ## Built-in Runners
 
-### `build` (`BuildRunner`)
+### `build`
+
+**Class**: [BuildRunner](lib/src/runners/build_runner.dart)
 
 Runs `dart run build_runner build`.
 
@@ -168,7 +172,9 @@ Runs `dart run build_runner build`.
       args: ["--verbose"]
 ```
 
-### `clean-build` (`CleanBuildRunner`)
+### `clean-build`
+
+**Class**: [CleanBuildRunner](lib/src/runners/clean_build_runner.dart)
 
 Runs `dart run build_runner clean` followed by `dart run build_runner build`.
 
@@ -184,7 +190,9 @@ Runs `dart run build_runner clean` followed by `dart run build_runner build`.
     hotkey: c
 ```
 
-### `fix` (`FixRunner`)
+### `fix`
+
+**Class**: [FixRunner](lib/src/runners/fix_runner.dart)
 
 Runs `dart fix --apply`.
 
@@ -199,7 +207,9 @@ Runs `dart fix --apply`.
     hotkey: f
 ```
 
-### `shell` (`ShellRunner`)
+### `shell`
+
+**Class**: [ShellRunner](lib/src/runners/shell_runner.dart)
 
 Runs an arbitrary CLI command.
 
@@ -220,7 +230,9 @@ Runs an arbitrary CLI command.
       command: dart run tool/gen.dart
 ```
 
-### `format` (`FormatRunner`)
+### `format`
+
+**Class**: [FormatRunner](lib/src/runners/format_runner.dart)
 
 Runs `dart format --set-exit-if-changed` on existing paths. Fails with exit code 1 if any file needs formatting.
 
@@ -231,7 +243,9 @@ Runs `dart format --set-exit-if-changed` on existing paths. Fails with exit code
   - `exclude-paths` (`list<string>`, default `[]`): Paths removed from `paths`.
   - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart format`.
 
-### `lint` (`LintRunner`)
+### `lint`
+
+**Class**: [LintRunner](lib/src/runners/lint_runner.dart)
 
 Runs `dart analyze`.
 
@@ -242,7 +256,9 @@ Runs `dart analyze`.
   - `paths` (`list<string>`, optional): Specific paths to analyze.
   - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart analyze`.
 
-### `test` (`TestRunner`)
+### `test`
+
+**Class**: [TestRunner](lib/src/runners/test_runner.dart)
 
 Runs `flutter test` if the package depends on `flutter`, otherwise `dart test`.
 
@@ -254,28 +270,38 @@ Runs `flutter test` if the package depends on `flutter`, otherwise `dart test`.
   - `flutter` (`bool | 'auto'`, default `'auto'`): Override Flutter vs Dart detection.
   - `args` (`list<string>`, default `[]`): Extra arguments passed to `test`.
 
-### `analysis-options` (`AnalysisOptionsRunner`)
+### `analysis-options`
+
+**Class**: [AnalysisOptionsRunner](lib/src/runners/analysis_options_runner.dart)
 
 Verifies that `analysis_options.yaml` exists in the working directory.
 
 - **Availability:** Always available.
 - **Default hotkey description:** `Analysis Options`
 
-### `changelog` (`ChangelogRunner`)
+### `changelog`
+
+**Class**: [ChangelogRunner](lib/src/runners/changelog_runner.dart)
 
 Verifies that the `pubspec.yaml` version appears in a Markdown header in `CHANGELOG.md` (e.g. `# 1.0.0`, `## 1.0.0`, `# v1.0.0`, `## 1.0.0 Oct 3rd`).
 
 - **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
 - **Default hotkey description:** `Changelog`
+- **Default `exit-only`:** `true`
 
-### `license` (`LicenseRunner`)
+### `license`
+
+**Class**: [LicenseRunner](lib/src/runners/license_runner.dart)
 
 Verifies that a `LICENSE` file exists.
 
 - **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
 - **Default hotkey description:** `License`
+- **Default `exit-only`:** `true`
 
-### `publish` (`PublishRunner`)
+### `publish`
+
+**Class**: [PublishRunner](lib/src/runners/publish_runner.dart)
 
 Runs `dart pub publish --dry-run`.
 
@@ -284,12 +310,47 @@ Runs `dart pub publish --dry-run`.
 - **Options (`values`):**
   - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart pub publish --dry-run`.
 
-### `pubspec-lock` (`PubspecLockRunner`)
+### `pubspec-dependency-any`
 
-Passes if `pubspec.lock` is `.gitignored`, `publish_to: none` is set in `pubspec.yaml`, or no dependency in `pubspec.lock` uses `source: path`.
+**Class**: [PubspecDependencyAnyRunner](lib/src/runners/pubspec_dependency_any_runner.dart)
+
+Fails if any dependency in `dependencies`, `dev_dependencies`, or `dependency_overrides` in `pubspec.yaml` evaluates its version to `any` (ignoring `path`, `git`, and `sdk` dependencies, while checking `hosted` maps and string/empty forms).
+
+- **Availability:** Always available (fails if `pubspec.yaml` is missing or invalid).
+- **Default hotkey description:** `Any Dependency`
+
+### `pubspec-dependency-any-fix`
+
+**Class**: [PubspecDependencyAnyFixRunner](lib/src/runners/pubspec_dependency_any_fix_runner.dart)
+
+Replaces `any` dependency constraints in `pubspec.yaml` with concrete `^` versions resolved from `pubspec.lock` (package or workspace root) or pub.dev (or a custom `hosted` URL).
+
+- **Availability:** Always available (fails if `pubspec.yaml` is missing, invalid, or a version cannot be resolved).
+- **Default hotkey description:** `Fix Any Dependency`
+- **Options (`values`):**
+  - `pub-token-name` (`string`, optional): Environment variable name holding the pub auth token for private hosted repositories (falls back to `cli_update.pub_token_name` in `pubspec.yaml`).
+
+### `pubspec-dependency-sort`
+
+**Class**: [PubspecDependencySortRunner](lib/src/runners/pubspec_dependency_sort_runner.dart)
+
+Sorts `dependencies`, `dev_dependencies`, and `dependency_overrides` alphabetically in `pubspec.yaml`, rewriting only sections that changed.
+
+- **Availability:** Always available (fails if `pubspec.yaml` is missing or invalid).
+- **Default hotkey description:** `Pubspec Dependency Sort`
+
+### `pubspec-lock`
+
+**Class**: [PubspecLockRunner](lib/src/runners/pubspec_lock_runner.dart)
+
+Verifies that `pubspec.lock` is `.gitignored` (when `gitignore` is `true`) and that no dependency in `pubspec.lock` (package or workspace root) uses `source: path` (when `scan-source` is `true`).
 
 - **Availability:** Skips with success if `publish_to: none` in `pubspec.yaml`.
 - **Default hotkey description:** `Pubspec Lock`
+- **Default `exit-only`:** `true`
+- **Options (`values`):**
+  - `gitignore` (`bool`, default `true`): Verify that `pubspec.lock` is `.gitignored` (via `git check-ignore -q pubspec.lock`).
+  - `scan-source` (`bool`, default `true`): Scan `pubspec.lock` (package or workspace root) and fail if any dependency uses `source: path`.
 
 ## Hotkeys
 

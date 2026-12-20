@@ -33,6 +33,7 @@ class const _SessionRunnerOutput({
 class PackageSession({
   required final Clock _clock,
   Duration debounceDuration = const Duration(milliseconds: 250),
+  final bool exitMode = false,
   required final int historyLimit,
   required final void Function(PackageSession session) onStateChanged,
   required final WorkspacePackage package,
@@ -92,7 +93,7 @@ class PackageSession({
   /// Normal (non-hotkey) runners that are enabled in the config.
   List<Runner> get normalRunners => [
     for (final r in runners)
-      if (r.enabled && r.hotkey == null) r,
+      if (r.enabled && r.hotkey == null && (exitMode || !r.exitOnly)) r,
   ];
 
   PackageStatus get status => _status;
@@ -197,7 +198,7 @@ class PackageSession({
 
   List<Runner> runnersForHotkey(String key) => [
     for (final r in runners)
-      if (r.enabled && r.hotkey?.key == key) r,
+      if (r.enabled && r.hotkey?.key == key && (exitMode || !r.exitOnly)) r,
   ];
 
   void setPaused(bool paused) {
@@ -408,7 +409,7 @@ class PackageSession({
         continue;
       }
 
-      if (isRecoveryRestart) {
+      if (exitMode || isRecoveryRestart) {
         failed = true;
         failedStepId = runner.id;
         _dirtyRunnerIds.add(runner.id);
@@ -422,7 +423,7 @@ class PackageSession({
         var insertIndex = stepIndex + 1;
         var onErrorOk = true;
         for (final errRunner in runner.onError!) {
-          if (!errRunner.enabled) continue;
+          if (!errRunner.enabled || (!exitMode && errRunner.exitOnly)) continue;
           if (_disposed || _generation != gen || _killedForQuit) {
             watcher.setRunning(false);
             return false;

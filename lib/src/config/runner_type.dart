@@ -13,6 +13,12 @@ enum RunnerType {
   license('license'),
   lint('lint'),
   publish('publish'),
+  @JsonValue('pubspec-dependency-any')
+  pubspecDependencyAny('pubspec-dependency-any'),
+  @JsonValue('pubspec-dependency-any-fix')
+  pubspecDependencyAnyFix('pubspec-dependency-any-fix'),
+  @JsonValue('pubspec-dependency-sort')
+  pubspecDependencySort('pubspec-dependency-sort'),
   @JsonValue('pubspec-lock')
   pubspecLock('pubspec-lock'),
   shell('shell'),
@@ -38,6 +44,14 @@ enum RunnerType {
     _ => const [],
   };
 
+  /// Whether this runner type defaults to `exit-only: true`.
+  bool get defaultExitOnly => switch (this) {
+    RunnerType.changelog ||
+    RunnerType.license ||
+    RunnerType.pubspecLock => true,
+    _ => false,
+  };
+
   /// Default hotkey description when a hotkey is configured without one.
   String get defaultHotkeyDescription => switch (this) {
     RunnerType.analysisOptions => 'Analysis Options',
@@ -49,6 +63,9 @@ enum RunnerType {
     RunnerType.license => 'License',
     RunnerType.lint => 'Lint',
     RunnerType.publish => 'Publish',
+    RunnerType.pubspecDependencyAny => 'Any Dependency',
+    RunnerType.pubspecDependencyAnyFix => 'Fix Any Dependency',
+    RunnerType.pubspecDependencySort => 'Pubspec Dependency Sort',
     RunnerType.pubspecLock => 'Pubspec Lock',
     RunnerType.shell => 'Run command',
     RunnerType.test => 'Test',

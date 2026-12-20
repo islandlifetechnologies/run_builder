@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cli_update/cli_update.dart';
 import 'package:interactive_console/interactive_console.dart';
 import 'package:run_builder/src/cli/cli_args.dart';
 import 'package:run_builder/src/cli/exit_runner.dart';
+import 'package:run_builder/src/cli/pubspec.dart';
 import 'package:run_builder/src/config/resolved_run_config.dart';
 import 'package:run_builder/src/config/template_processor.dart';
 import 'package:run_builder/src/console/run_builder_app.dart';
@@ -72,15 +74,33 @@ Future<void> main(List<String> arguments) async {
     return;
   }
 
+  final updateChecker = UpdateChecker.fromPubspec(pubspec);
+  UpdateCheckResult? updateResult;
+  final updateFuture = Future<UpdateCheckResult?>(() async {
+    try {
+      final result = await updateChecker.check();
+      updateResult = result;
+      return result;
+    } catch (_) {
+      return null;
+    }
+  });
+  unawaited(updateFuture);
+
   if (options.exit) {
     final manager = PackageRunManager(
       autorun: true,
+      exitMode: true,
       historyLimit: loaded.config.history,
       packages: workspace.packages,
       runnersByPackagePath: runnersByPackagePath,
       workspaceRoot: workspace.rootPath,
     );
     exitCode = await runOnceAndReport(manager);
+    if (updateResult?.updateAvailable ?? false) {
+      stdout.writeln();
+      stdout.writeln(updateChecker.formatUpdateMessage(updateResult!));
+    }
     return;
   }
 
@@ -118,8 +138,14 @@ Future<void> main(List<String> arguments) async {
       port: loaded.config.port,
       runnersByPackagePath: runnersByPackagePath,
       theme: theme,
+      updateCheck: updateFuture,
       workspaceRoot: workspace.rootPath,
     ),
     theme: theme,
   );
+
+  if (updateResult?.updateAvailable ?? false) {
+    stdout.writeln();
+    stdout.writeln(updateChecker.formatUpdateMessage(updateResult!));
+  }
 }

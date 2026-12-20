@@ -167,7 +167,7 @@ publish_to: none
     });
   });
 
-  test('PubspecLockRunner passes on gitignore, publish_to: none, or no path deps, and fails on path deps', () async {
+  test('PubspecLockRunner skips when publish_to: none, respects gitignore and scan-source options, and fails on path deps', () async {
     final memFs = MemoryFileSystem();
     memFs.directory('/ws/pkg').createSync(recursive: true);
 
@@ -177,58 +177,110 @@ publish_to: none
         packageDir: '/ws/pkg',
       );
 
-      // 1. publish_to: none -> pass.
+      // 1. publish_to: none -> skip even when pubspec.lock has path deps.
       memFs.file('/ws/pkg/pubspec.yaml').writeAsStringSync('''
 name: pkg
 publish_to: none
 ''');
-      final skipRes = await runner.run(_ctx(), out: CollectingRunnerOutput());
-      expect(skipRes.success, isTrue);
-
-      // 2. gitignored -> pass without reading pubspec.lock.
-      memFs.file('/ws/pkg/pubspec.yaml').writeAsStringSync('name: pkg\n');
       memFs.file('/ws/pkg/pubspec.lock').writeAsStringSync('''
 packages:
   local_pkg:
     dependency: "direct main"
     source: path
 ''');
+      final skipRes = await runner.run(_ctx(), out: CollectingRunnerOutput());
+      expect(skipRes.success, isTrue);
+      expect(skipRes.skipped, isTrue);
+
+      // 2. gitignored + path dependency -> passes gitignore check, fails source scan.
+      memFs.file('/ws/pkg/pubspec.yaml').writeAsStringSync('name: pkg\n');
       final gitIgnoredHarness = FakeProcessHarness()
         ..enqueue((_) => FakeProcess(exitCode: 0));
-      final ignoredRes = await runner.run(
+      final ignoredPathFailRes = await runner.run(
         _ctx(startProcess: gitIgnoredHarness.start),
         out: CollectingRunnerOutput(),
       );
-      expect(ignoredRes.success, isTrue);
+      expect(ignoredPathFailRes.success, isFalse);
+      expect(ignoredPathFailRes.summary, contains('local_pkg'));
       expect(gitIgnoredHarness.invocations.single.arguments, [
         'check-ignore',
         '-q',
         'pubspec.lock',
       ]);
 
-      // 3. Not gitignored + path dependency -> fail.
+      // 3. Not gitignored -> fails gitignore check before source scan.
       final notIgnoredHarness = FakeProcessHarness()
         ..enqueue((_) => FakeProcess(exitCode: 1));
-      final failRes = await runner.run(
+      final notIgnoredRes = await runner.run(
         _ctx(startProcess: notIgnoredHarness.start),
         out: CollectingRunnerOutput(),
       );
-      expect(failRes.success, isFalse);
-      expect(failRes.summary, contains('local_pkg'));
+      expect(notIgnoredRes.success, isFalse);
+      expect(notIgnoredRes.summary, 'gitignored');
 
-      // 4. Not gitignored + hosted dependencies only -> pass.
+      // 4. gitignore: false -> skips git check-ignore and fails on path dependency.
+      final strictRunner = Runner.create(
+        const RunnerData(
+          id: 'lock_no_gitignore',
+          runner: RunnerType.pubspecLock,
+          values: {'gitignore': false},
+        ),
+        packageDir: '/ws/pkg',
+      );
+      final strictHarness = FakeProcessHarness();
+      final strictFailRes = await strictRunner.run(
+        _ctx(startProcess: strictHarness.start),
+        out: CollectingRunnerOutput(),
+      );
+      expect(strictFailRes.success, isFalse);
+      expect(strictFailRes.summary, contains('local_pkg'));
+      expect(strictHarness.invocations, isEmpty);
+
+      // 5. scan-source: false + gitignored -> passes even with path dependency.
+      final noScanRunner = Runner.create(
+        const RunnerData(
+          id: 'lock_no_scan',
+          runner: RunnerType.pubspecLock,
+          values: {'scan-source': false},
+        ),
+        packageDir: '/ws/pkg',
+      );
+      gitIgnoredHarness.enqueue((_) => FakeProcess(exitCode: 0));
+      final noScanRes = await noScanRunner.run(
+        _ctx(startProcess: gitIgnoredHarness.start),
+        out: CollectingRunnerOutput(),
+      );
+      expect(noScanRes.success, isTrue);
+
+      // 6. gitignored + hosted dependencies only -> pass.
       memFs.file('/ws/pkg/pubspec.lock').writeAsStringSync('''
 packages:
   hosted_pkg:
     dependency: "direct main"
     source: hosted
 ''');
-      notIgnoredHarness.enqueue((_) => FakeProcess(exitCode: 1));
+      gitIgnoredHarness.enqueue((_) => FakeProcess(exitCode: 0));
       final passRes = await runner.run(
-        _ctx(startProcess: notIgnoredHarness.start),
+        _ctx(startProcess: gitIgnoredHarness.start),
         out: CollectingRunnerOutput(),
       );
       expect(passRes.success, isTrue);
+
+      // 7. workspace pubspec.lock fallback with path dependency -> fail.
+      memFs.file('/ws/pkg/pubspec.lock').deleteSync();
+      memFs.file('/ws/pubspec.lock').writeAsStringSync('''
+packages:
+  ws_local_pkg:
+    dependency: "direct main"
+    source: path
+''');
+      gitIgnoredHarness.enqueue((_) => FakeProcess(exitCode: 0));
+      final wsFailRes = await runner.run(
+        _ctx(startProcess: gitIgnoredHarness.start),
+        out: CollectingRunnerOutput(),
+      );
+      expect(wsFailRes.success, isFalse);
+      expect(wsFailRes.summary, contains('ws_local_pkg'));
     });
   });
 }

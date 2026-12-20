@@ -25,6 +25,7 @@ class PackageRunManager({
   var bool _autorun = true,
   Clock? clock,
   final Duration debounceDuration = const Duration(milliseconds: 250),
+  final bool exitMode = false,
   var int _historyLimit = 5,
   required List<WorkspacePackage> packages,
   required Map<String, List<Runner>> runnersByPackagePath,
@@ -60,7 +61,7 @@ class PackageRunManager({
     final seenPerKey = <String, Set<String>>{};
     for (final session in _sessions) {
       for (final runner in session.runners) {
-        if (!runner.enabled) continue;
+        if (!runner.enabled || (!exitMode && runner.exitOnly)) continue;
         final key = runner.hotkey?.key;
         if (key == null) continue;
         final desc = runner.effectiveHotkeyDescription;
@@ -219,7 +220,17 @@ class PackageRunManager({
     if (autorun) {
       await Future.wait([
         for (final session in _sessions)
-          session.runNormal(trigger: RunTrigger.startup),
+          session.runNormal(trigger: RunTrigger.startup).then((_) {
+            if (exitMode &&
+                (session.status == PackageStatus.error ||
+                    session.status == PackageStatus.fatal)) {
+              for (final other in _sessions) {
+                if (!identical(other, session)) {
+                  other.forceQuit();
+                }
+              }
+            }
+          }),
       ]);
     } else {
       _notify();
@@ -280,6 +291,7 @@ class PackageRunManager({
       PackageSession(
         clock: _clock,
         debounceDuration: debounceDuration,
+        exitMode: exitMode,
         historyLimit: _historyLimit,
         onStateChanged: _onSessionChanged,
         package: pkg,

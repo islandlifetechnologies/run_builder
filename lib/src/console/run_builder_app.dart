@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cli_update/cli_update.dart';
 import 'package:interactive_console/interactive_console.dart';
 
 import '../config/resolved_run_config.dart';
@@ -34,6 +35,7 @@ class const RunBuilderApp({
   final int port = 0,
   required final Map<String, List<Runner>> runnersByPackagePath,
   required final ConsoleThemeData theme,
+  final Future<UpdateCheckResult?>? updateCheck,
   final DirectoryWatcher? watchConfigDirectory,
   required final String workspaceRoot,
 }) extends StatefulWidget {
@@ -49,12 +51,25 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
   String? _reloadError;
   var _reloading = false;
   var _starting = false;
+  var _updateAvailable = false;
   RunBuilderWebServer? _webServer;
 
   @override
   void initState() {
     super.initState();
     unawaited(_start());
+    final updateCheck = widget.updateCheck;
+    if (updateCheck != null) {
+      unawaited(
+        updateCheck.then((result) {
+          if (mounted && (result?.updateAvailable ?? false)) {
+            setState(() {
+              _updateAvailable = true;
+            });
+          }
+        }, onError: (Object _, StackTrace _) {}),
+      );
+    }
   }
 
   @override
@@ -168,6 +183,7 @@ class _RunBuilderAppState() extends State<RunBuilderApp> {
           onReloadConfig: () => unawaited(_reloadConfig()),
           reloadError: _reloadError,
           serverUrl: webServer.url,
+          updateAvailable: _updateAvailable,
           workspaceRoot: widget.workspaceRoot,
         ),
       );
@@ -192,6 +208,7 @@ class const RunnerDashboardScreen({
   final VoidCallback? onSoftQuit,
   final String? reloadError,
   required final String serverUrl,
+  final bool updateAvailable = false,
   required final String workspaceRoot,
 }) extends StatefulWidget {
   @override
@@ -859,6 +876,13 @@ class _RunnerDashboardScreenState() extends State<RunnerDashboardScreen> {
                   const SizedBox(width: 1),
                   const StatusText(
                     '[SOFT QUITTING - waiting for idle]',
+                    level: StatusLevel.warning,
+                  ),
+                ],
+                if (widget.updateAvailable) ...[
+                  const Spacer(),
+                  const StatusText(
+                    '<Update Available>',
                     level: StatusLevel.warning,
                   ),
                 ],

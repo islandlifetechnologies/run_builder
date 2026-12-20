@@ -15,23 +15,26 @@ class const RecordedInvocation({
 
 class FakeProcess({
   int exitCode = 0,
+  bool hang = false,
   List<String> stderrLines = const [],
   List<String> stdoutLines = const [],
 }) implements Process {
   this {
-    Future.microtask(() {
-      for (final line in stdoutLines) {
-        _stdout.add(utf8.encode('$line\n'));
-      }
-      for (final line in stderrLines) {
-        _stderr.add(utf8.encode('$line\n'));
-      }
-      _stdout.close();
-      _stderr.close();
-      if (!_exitCompleter.isCompleted) {
-        _exitCompleter.complete(exitCode);
-      }
-    });
+    if (!hang) {
+      Future.microtask(() {
+        for (final line in stdoutLines) {
+          _stdout.add(utf8.encode('$line\n'));
+        }
+        for (final line in stderrLines) {
+          _stderr.add(utf8.encode('$line\n'));
+        }
+        _stdout.close();
+        _stderr.close();
+        if (!_exitCompleter.isCompleted) {
+          _exitCompleter.complete(exitCode);
+        }
+      });
+    }
   }
 
   var killed = false;
@@ -57,6 +60,8 @@ class FakeProcess({
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
     killed = true;
+    if (!_stdout.isClosed) _stdout.close();
+    if (!_stderr.isClosed) _stderr.close();
     if (!_exitCompleter.isCompleted) {
       _exitCompleter.complete(-1);
     }

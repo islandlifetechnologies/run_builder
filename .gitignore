@@ -18,6 +18,7 @@ output/
 lib/src/web/assets/
 *.bak
 pubspec_overrides.yaml
+bin/main.dart
 
 # IntelliJ related
 *.iml

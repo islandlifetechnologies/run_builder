@@ -573,7 +573,6 @@ class PackageSession({
           break;
         }
       } else if (runner.retry > 0) {
-        _inRecovery = true;
         var retrySucceeded = false;
         for (var attempt = 1; attempt <= runner.retry; attempt++) {
           if (_disposed || _generation != gen || _killedForQuit) {
@@ -634,14 +633,7 @@ class PackageSession({
 
         if (retrySucceeded) {
           _dirtyRunnerIds.remove(runner.id);
-          needsRestart = true;
-          currentRun = _skipPendingSteps(
-            currentRun,
-            fromIndex: stepIndex + 1,
-            markDirty: false,
-            summary: 'skipped (restarting package)',
-          );
-          break;
+          continue;
         } else {
           failed = true;
           failedStepId = runner.id;

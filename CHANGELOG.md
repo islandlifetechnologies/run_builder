@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+
+- Update the `format` to make it configurable whether it fails on file formatted or not.
+- A retry no longer enters recovery mode, only an on-error will.
+
 ## 2.1.0
 
 - Check for updates on startup and notifies user if an update exists.

@@ -91,6 +91,7 @@ class const ShellOptions({
 @JsonSerializable(createJsonSchema: true, explicitToJson: true)
 class const FormatOptions({
   final List<String> args = const [],
+  @JsonKey(name: 'error-if-changed') final bool errorIfChanged = false,
   @JsonKey(name: 'exclude-paths') final List<String> excludePaths = const [],
   final List<String> paths = const [
     'bin',

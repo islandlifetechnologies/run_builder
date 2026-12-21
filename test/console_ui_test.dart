@@ -5,6 +5,7 @@ import 'package:interactive_console_test/interactive_console_test.dart';
 import 'package:run_builder/src/config/hotkey_data.dart';
 import 'package:run_builder/src/config/run_builder_config.dart';
 import 'package:run_builder/src/config/runner_data.dart';
+import 'package:run_builder/src/config/runner_ref.dart';
 import 'package:run_builder/src/config/runner_type.dart';
 import 'package:run_builder/src/console/run_builder_app.dart';
 import 'package:run_builder/src/engine/package_run_manager.dart';
@@ -155,7 +156,11 @@ void main() {
               Runner.create(
                 const RunnerData(
                   id: 'build',
-                  retry: true,
+                  onError: [
+                    RunnerRef.inline(
+                      RunnerData(id: 'fix', runner: RunnerType.fix),
+                    ),
+                  ],
                   runner: RunnerType.build,
                 ),
                 packageDir: pkgA.path,
@@ -194,7 +199,7 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(tester.hasText('[recovery] [build]'), isTrue);
+        expect(tester.hasText('[recovery] [fix]'), isTrue);
 
         completer.complete();
         await runFuture;

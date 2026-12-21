@@ -34,14 +34,49 @@ void main() {
 
       expect(res.success, isTrue);
       expect(harness.invocations.single.executable, 'dart');
-      expect(harness.invocations.single.arguments, [
-        'format',
-        '--set-exit-if-changed',
-        'lib',
-        'test',
-      ]);
+      expect(harness.invocations.single.arguments, ['format', 'lib', 'test']);
     });
   });
+
+  test(
+    'FormatRunner passes --set-exit-if-changed when error-if-changed is true',
+    () async {
+      final memFs = MemoryFileSystem();
+      memFs.directory('/ws/pkg/lib').createSync(recursive: true);
+
+      await withFileSystem(memFs, () async {
+        final harness = FakeProcessHarness();
+        harness.enqueue((_) => FakeProcess(exitCode: 0));
+
+        final runner = Runner.create(
+          const RunnerData(
+            id: 'fmt',
+            runner: RunnerType.format,
+            values: {'error-if-changed': true},
+          ),
+          packageDir: '/ws/pkg',
+        );
+
+        final res = await runner.run(
+          RunnerContext(
+            packageName: 'pkg',
+            packagePath: '/ws/pkg',
+            startProcess: harness.start,
+            workspaceRoot: '/ws',
+          ),
+          out: CollectingRunnerOutput(),
+        );
+
+        expect(res.success, isTrue);
+        expect(harness.invocations.single.executable, 'dart');
+        expect(harness.invocations.single.arguments, [
+          'format',
+          '--set-exit-if-changed',
+          'lib',
+        ]);
+      });
+    },
+  );
 
   test('FormatRunner skips when no paths exist and fails on exit 1', () async {
     final memFs = MemoryFileSystem();

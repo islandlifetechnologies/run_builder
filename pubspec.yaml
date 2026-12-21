@@ -1,7 +1,7 @@
 name: "run_builder"
 description: "CLI tool for running build runner across multiple packages"
 homepage: https://github.com/islandlifetechnologies/run_builder
-version: 2.1.0
+version: 2.1.1
 
 environment:
   sdk: ^3.13.0

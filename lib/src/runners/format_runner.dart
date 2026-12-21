@@ -7,7 +7,8 @@ import '../config/runner_type.dart';
 import 'process_support.dart';
 import 'runner.dart';
 
-/// Executes `dart format --set-exit-if-changed` on existing configured paths.
+/// Executes `dart format` (optionally with `--set-exit-if-changed`) on existing
+/// configured paths.
 class FormatRunner({
   super.conflictsWith,
   super.enabled,
@@ -70,7 +71,7 @@ class FormatRunner({
     final code = await _process.runProcess(
       arguments: [
         'format',
-        '--set-exit-if-changed',
+        if (options.errorIfChanged) '--set-exit-if-changed',
         ...options.args,
         ...existingPaths,
       ],

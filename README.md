@@ -234,11 +234,12 @@ Runs an arbitrary CLI command.
 
 **Class**: [FormatRunner](lib/src/runners/format_runner.dart)
 
-Runs `dart format --set-exit-if-changed` on existing paths. Fails with exit code 1 if any file needs formatting.
+Runs `dart format` on existing paths. When `error-if-changed` is `true`, passes `--set-exit-if-changed` and fails with exit code 1 if any file needs formatting.
 
 - **Availability:** Skips with success if none of the configured paths exist.
 - **Default hotkey description:** `Format`
 - **Options (`values`):**
+  - `error-if-changed` (`bool`, default `false`): Pass `--set-exit-if-changed` so formatting changes fail with exit code 1.
   - `paths` (`list<string>`, default `['bin', 'lib', 'test', 'integration_test', 'tool']`): Paths to check.
   - `exclude-paths` (`list<string>`, default `[]`): Paths removed from `paths`.
   - `args` (`list<string>`, default `[]`): Extra arguments passed to `dart format`.

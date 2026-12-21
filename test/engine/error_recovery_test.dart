@@ -204,55 +204,76 @@ void main() {
     },
   );
 
-  test('retry retries until success and restarts package runners', () async {
-    final harness = FakeProcessHarness();
-    // Run 1:
-    // step1 passes
-    harness.enqueue((_) => FakeProcess(exitCode: 0));
-    // step2 fails, retry 1 fails, retry 2 passes
-    harness.enqueue((_) => FakeProcess(exitCode: 1));
-    harness.enqueue((_) => FakeProcess(exitCode: 1));
-    harness.enqueue((_) => FakeProcess(exitCode: 0));
-    // Run 2 (recovery restart): step1 passes, step2 passes
-    harness.enqueue((_) => FakeProcess(exitCode: 0));
-    harness.enqueue((_) => FakeProcess(exitCode: 0));
+  test(
+    'retry retries until success and continues without recovery mode',
+    () async {
+      final harness = FakeProcessHarness();
+      // Run 1:
+      // step1 passes
+      harness.enqueue((_) => FakeProcess(exitCode: 0));
+      // step2 fails, retry 1 fails, retry 2 passes
+      harness.enqueue((_) => FakeProcess(exitCode: 1));
+      harness.enqueue((_) => FakeProcess(exitCode: 1));
+      harness.enqueue((_) => FakeProcess(exitCode: 0));
+      // step3 passes in the same run (no recovery restart)
+      harness.enqueue((_) => FakeProcess(exitCode: 0));
 
-    final runners = [
-      Runner.create(
-        const RunnerData(
-          id: 'step1',
-          runner: RunnerType.shell,
-          values: {'command': 'cmd1'},
+      final runners = [
+        Runner.create(
+          const RunnerData(
+            id: 'step1',
+            runner: RunnerType.shell,
+            values: {'command': 'cmd1'},
+          ),
+          packageDir: pkg.path,
         ),
-        packageDir: pkg.path,
-      ),
-      Runner.create(
-        const RunnerData(
-          id: 'step2',
-          retry: 2,
-          runner: RunnerType.shell,
-          values: {'command': 'cmd2'},
+        Runner.create(
+          const RunnerData(
+            id: 'step2',
+            retry: 2,
+            runner: RunnerType.shell,
+            values: {'command': 'cmd2'},
+          ),
+          packageDir: pkg.path,
         ),
-        packageDir: pkg.path,
-      ),
-    ];
+        Runner.create(
+          const RunnerData(
+            id: 'step3',
+            runner: RunnerType.shell,
+            values: {'command': 'cmd3'},
+          ),
+          packageDir: pkg.path,
+        ),
+      ];
 
-    final manager = PackageRunManager(
-      packages: const [pkg],
-      runnersByPackagePath: {pkg.path: runners},
-      startProcess: harness.start,
-      workspaceRoot: '/ws',
-    );
+      final manager = PackageRunManager(
+        packages: const [pkg],
+        runnersByPackagePath: {pkg.path: runners},
+        startProcess: harness.start,
+        workspaceRoot: '/ws',
+      );
 
-    await manager.startAll();
-    final snap = manager.snapshots.single;
-    expect(snap.status, PackageStatus.success);
-    expect(snap.runs, hasLength(2));
-    expect(snap.runs.first.trigger, RunTrigger.recovery);
-    expect(harness.invocations, hasLength(6));
+      final seenInRecovery = <bool>[];
+      final sub = manager.onStateChanged.listen((_) {
+        final s = manager.snapshots.single;
+        if (s.status == PackageStatus.running && s.currentRunnerId != null) {
+          seenInRecovery.add(s.inRecovery);
+        }
+      });
 
-    manager.dispose();
-  });
+      await manager.startAll();
+      await sub.cancel();
+      final snap = manager.snapshots.single;
+      expect(snap.inRecovery, isFalse);
+      expect(seenInRecovery, everyElement(isFalse));
+      expect(snap.status, PackageStatus.success);
+      expect(snap.runs, hasLength(1));
+      expect(snap.runs.first.trigger, RunTrigger.startup);
+      expect(harness.invocations, hasLength(5));
+
+      manager.dispose();
+    },
+  );
 
   test('retry exhaustion results in error status without restart', () async {
     final harness = FakeProcessHarness();
@@ -293,11 +314,12 @@ void main() {
     () async {
       final harness = FakeProcessHarness();
       // Run 1:
-      // step1 fails -> retry: true succeeds -> triggers recovery restart
+      // step1 fails -> on-error fix1 passes -> rerun step1 passes -> triggers recovery restart
       harness.enqueue((_) => FakeProcess(exitCode: 1));
       harness.enqueue((_) => FakeProcess(exitCode: 0));
+      harness.enqueue((_) => FakeProcess(exitCode: 0));
       // Run 2 (recovery restart):
-      // step1 fails again -> must NOT retry, must be fatal!
+      // step1 fails again -> must NOT run on-error, must be fatal!
       harness.enqueue(
         (_) => FakeProcess(exitCode: 1, stderrLines: ['still broken']),
       );
@@ -306,7 +328,15 @@ void main() {
         Runner.create(
           const RunnerData(
             id: 'step1',
-            retry: true,
+            onError: [
+              RunnerRef.inline(
+                RunnerData(
+                  id: 'fix1',
+                  runner: RunnerType.shell,
+                  values: {'command': 'fix'},
+                ),
+              ),
+            ],
             runner: RunnerType.shell,
             values: {'command': 'cmd1'},
           ),
@@ -338,7 +368,7 @@ void main() {
       expect(snap.runs.first.failedStep, 'step1');
       expect(snap.runs.first.steps[0].status, StepStatus.fatal);
       expect(snap.runs.first.steps[1].status, StepStatus.skipped);
-      expect(harness.invocations, hasLength(3));
+      expect(harness.invocations, hasLength(4));
 
       manager.dispose();
     },
